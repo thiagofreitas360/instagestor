@@ -25,7 +25,7 @@ export function canAccess(allowedTabs: readonly string[] | null, tabs: Tab | rea
 export function firstAllowedHref(allowedTabs: readonly string[] | null) {
   if (allowedTabs === null) return "/dashboard";
   const tab = TABS.find(({ key }) => allowedTabs.includes(key));
-  // ponytail: sem fallback de tela; a validação exige 1+ aba, só cai aqui se uma aba for apagada do código.
+  // Inalcançável na prática: currentUser() já desloga o funcionário sem nenhuma aba existente.
   if (!tab) throw new Error("Nenhuma aba liberada para este acesso");
   return `/${tab.key}`;
 }

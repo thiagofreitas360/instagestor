@@ -5,7 +5,12 @@ import { redirect } from "next/navigation";
 import { getSqlClient } from "@/db/client";
 import { sha256, sign, verifySignature } from "@/lib/crypto";
 import { getEnv } from "@/lib/env";
-import { canAccess, firstAllowedHref, type Tab } from "@/lib/tabs";
+import { canAccess, firstAllowedHref, TABS, type Tab } from "@/lib/tabs";
+
+/** Funcionário sem nenhuma aba que ainda exista no código fica sem acesso (em vez de preso numa tela de erro). */
+function hasNoTab(user: Pick<AdminUser, "allowedTabs">) {
+  return !canAccess(user.allowedTabs, TABS.map(({ key }) => key));
+}
 
 const SESSION_COOKIE = "instagestor_session";
 const SESSION_SECONDS = 12 * 60 * 60;
@@ -116,7 +121,7 @@ export async function currentUser(): Promise<AdminUser | null> {
       AND organization.id = ${session.organizationId} AND organization.status = 'ACTIVE'
     LIMIT 1
   `;
-  return user ?? null;
+  return user && !hasNoTab(user) ? user : null;
 }
 
 export async function requireLoggedIn() {
@@ -257,7 +262,7 @@ export async function authenticate(email: string, password: string, clientAddres
   `;
 
   const valid = await argon2.verify(user?.password_hash ?? await getDummyPasswordHash(), password);
-  if (!user || !valid) return null;
+  if (!user || !valid || hasNoTab(user)) return null;
 
   await getSqlClient().begin(async (sql) => {
     await sql`

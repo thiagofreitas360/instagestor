@@ -35,6 +35,21 @@ describe("abas liberadas na sessão", () => {
     expect((await authenticate("funcionario-abas@example.test", password, "192.0.2.41"))!.allowedTabs)
       .toEqual(["midias", "fila"]);
   });
+
+  it("trata como sem acesso o funcionário cujas abas não existem mais", async () => {
+    const password = "senha-de-teste-segura";
+    await createOrganization(TEST_ORGANIZATION_ID, "InstaGestor Teste", "instagestor-teste");
+    const [member] = await getSqlClient()<{ id: string }[]>`
+      INSERT INTO users (email, password_hash, role)
+      VALUES ('funcionario-orfao@example.test', ${await hashPassword(password)}, 'ADMIN')
+      RETURNING id
+    `;
+    await getSqlClient()`
+      INSERT INTO organization_members (organization_id, user_id, role, allowed_tabs)
+      VALUES (${TEST_ORGANIZATION_ID}, ${member.id}, 'MEMBER', '{aba-apagada}')
+    `;
+    await expect(authenticate("funcionario-orfao@example.test", password, "192.0.2.42")).resolves.toBeNull();
+  });
 });
 
 describe("login rate limiting", () => {
