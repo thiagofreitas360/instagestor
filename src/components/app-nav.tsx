@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { canAccess, type Tab } from "@/lib/tabs";
 
 type NavItem = { href: string; label: string; icon: React.ReactNode };
 
@@ -49,11 +50,20 @@ function NavLinks({ items }: { items: NavItem[] }) {
   );
 }
 
-export function AppNav({ isPlatformAdmin }: { isPlatformAdmin: boolean }) {
+export function AppNav({
+  isPlatformAdmin,
+  allowedTabs,
+  canManageMembers,
+}: {
+  isPlatformAdmin: boolean;
+  allowedTabs: string[] | null;
+  canManageMembers: boolean;
+}) {
+  const items = navigation.filter((item) => canAccess(allowedTabs, item.href.slice(1) as Tab));
   return (
     <>
       <nav aria-label="Navegação principal">
-        <NavLinks items={navigation} />
+        <NavLinks items={items} />
       </nav>
       {isPlatformAdmin ? (
         <>

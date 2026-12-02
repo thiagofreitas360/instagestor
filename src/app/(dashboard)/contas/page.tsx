@@ -67,7 +67,7 @@ function first(value?: string | string[]) {
 }
 
 export default async function AccountsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const params = await searchParams;
   const sql = getSqlClient();
   const [allAccounts, groups, [setting], highlight, apps] = await Promise.all([

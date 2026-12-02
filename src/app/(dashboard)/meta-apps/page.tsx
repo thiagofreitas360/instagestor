@@ -12,7 +12,7 @@ function first(value?: string | string[]) {
 }
 
 export default async function MetaAppsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("meta-apps");
   const [apps, query] = await Promise.all([listMetaApps(user.organizationId), searchParams]);
   const env = getEnv();
   const redirectUri = env.INSTAGRAM_REDIRECT_URI ?? `${env.APP_URL}/api/instagram/oauth/callback`;

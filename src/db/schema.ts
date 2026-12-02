@@ -153,6 +153,8 @@ export const organizationMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: organizationMemberRole("role").notNull().default("MEMBER"),
+    // Abas liberadas para o funcionário (MEMBER); OWNER/ADMIN ignoram e têm acesso total.
+    allowedTabs: text("allowed_tabs").array(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

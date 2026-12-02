@@ -14,7 +14,7 @@ const steps = [
 ];
 
 export default async function DownloaderPage() {
-  await requireAdmin();
+  await requireAdmin("downloader");
 
   return (
     <div className="page-stack">

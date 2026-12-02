@@ -77,7 +77,7 @@ export async function POST(request: Request) {
   const wantsJson = request.headers.get("accept")?.includes("application/json") ?? false;
   let user: Awaited<ReturnType<typeof requireAdminApi>>;
   try {
-    user = await requireAdminApi();
+    user = await requireAdminApi(["midias", "loops"]);
   } catch (error) {
     if (error instanceof Response) return error;
     throw error;

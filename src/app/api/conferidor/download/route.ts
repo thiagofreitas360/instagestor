@@ -71,7 +71,7 @@ exec "$PASTA/node/bin/node" "$PASTA/conferidor.mjs"
 export async function POST(request: Request) {
   let organizationId: string;
   try {
-    organizationId = (await requireAdminApi()).organizationId;
+    organizationId = (await requireAdminApi("configuracoes")).organizationId;
   } catch (error) {
     if (error instanceof Response) return error;
     throw error;

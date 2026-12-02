@@ -19,7 +19,7 @@ type PageProps = { searchParams: Promise<{ erro?: string | string[]; ok?: string
 function first(value?: string | string[]) { return Array.isArray(value) ? value[0] : value; }
 
 export default async function SettingsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("configuracoes");
   const query = await searchParams;
   const [[stored], checker] = await Promise.all([
     getSqlClient()<Settings[]>`SELECT * FROM settings WHERE organization_id = ${user.organizationId}`,

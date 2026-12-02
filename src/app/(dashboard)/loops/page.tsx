@@ -82,7 +82,7 @@ const ICONS = {
 };
 
 export default async function LoopsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("loops");
   const env = getEnv();
   const commentsAvailable = env.INSTAGRAM_PROVIDER !== "meta";
   const query = await searchParams;

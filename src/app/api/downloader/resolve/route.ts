@@ -51,7 +51,7 @@ export function extractFromEmbed(html: string, code: string): ResolvedItem[] {
 
 export async function GET(request: Request) {
   try {
-    await requireAdminApi();
+    await requireAdminApi("downloader");
   } catch (error) {
     if (error instanceof Response) return error;
     throw error;

@@ -41,7 +41,7 @@ function formatLocalDate(value: string) { return value.split("-").reverse().join
 const weekdays = [{ value: 0, label: "Dom" }, { value: 1, label: "Seg" }, { value: 2, label: "Ter" }, { value: 3, label: "Qua" }, { value: 4, label: "Qui" }, { value: 5, label: "Sex" }, { value: 6, label: "Sáb" }];
 
 export default async function SchedulesPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("escalas");
   const commentsAvailable = getEnv().INSTAGRAM_PROVIDER !== "meta";
   const query = await searchParams;
   const [accounts, groups, media, schedules, [settings]] = await Promise.all([

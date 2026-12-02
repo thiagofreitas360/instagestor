@@ -37,7 +37,7 @@ type PageProps = { searchParams: Promise<{ erro?: string | string[]; ok?: string
 function first(value?: string | string[]) { return Array.isArray(value) ? value[0] : value; }
 
 export default async function MediaPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("midias");
   const query = await searchParams;
   const sql = getSqlClient();
   const [media, folders] = await Promise.all([

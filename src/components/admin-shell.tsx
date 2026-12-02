@@ -36,13 +36,13 @@ export function AdminShell({
   email,
   organizationName,
   theme,
-  isPlatformAdmin,
+  nav,
   children,
 }: {
   email: string;
   organizationName: string;
   theme: "LIGHT" | "DARK" | "GTA";
-  isPlatformAdmin: boolean;
+  nav: React.ComponentProps<typeof AppNav>;
   children: React.ReactNode;
 }) {
   return (
@@ -54,7 +54,7 @@ export function AdminShell({
 
       <aside className="sidebar">
         <Brand />
-        <AppNav isPlatformAdmin={isPlatformAdmin} />
+        <AppNav {...nav} />
         <div className="sidebar-user">
           <span className="avatar" aria-hidden="true">
             {organizationName.slice(0, 1).toUpperCase()}
@@ -68,7 +68,7 @@ export function AdminShell({
         <details className="mobile-menu">
           <summary aria-label="Abrir menu">Menu</summary>
           <div className="mobile-menu-panel">
-            <AppNav isPlatformAdmin={isPlatformAdmin} />
+            <AppNav {...nav} />
             <form action={logoutAction}>
               <button className="button button-secondary button-block" type="submit">
                 Sair de {email}

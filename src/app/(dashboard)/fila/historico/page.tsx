@@ -14,7 +14,7 @@ const statusFilters: Record<string, string[]> = {
 };
 
 export default async function QueueHistoryPage({ searchParams }: { searchParams: Promise<{ status?: string | string[] }> }) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("fila");
   const query = await searchParams;
   const requestedStatus = first(query.status) ?? "todos";
   const selectedStatus = requestedStatus in statusFilters ? requestedStatus : "todos";

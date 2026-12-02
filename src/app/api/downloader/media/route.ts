@@ -19,7 +19,7 @@ function safeName(raw: string | null, fallback: string) {
 
 export async function GET(request: Request) {
   try {
-    await requireAdminApi();
+    await requireAdminApi("downloader");
   } catch (error) {
     if (error instanceof Response) return error;
     throw error;

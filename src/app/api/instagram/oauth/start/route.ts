@@ -10,7 +10,7 @@ import { MetaInstagramProvider } from "@/providers";
 export async function GET(request: Request) {
   let user: Awaited<ReturnType<typeof requireAdminApi>>;
   try {
-    user = await requireAdminApi();
+    user = await requireAdminApi(["contas", "analises"]);
   } catch (error) {
     // Sem sessão (ex.: login expirado): leva ao login em vez de 500.
     if (error instanceof Response) return Response.redirect(`${getEnv().APP_URL}/login`, 302);

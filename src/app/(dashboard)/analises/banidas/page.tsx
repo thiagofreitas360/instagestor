@@ -4,7 +4,7 @@ import { loadBanHistory } from "@/server/analytics";
 import { requireAdmin } from "@/server/auth";
 
 export default async function BannedAccountsPage() {
-  const user = await requireAdmin();
+  const user = await requireAdmin("analises");
   const history = await loadBanHistory(user.organizationId);
   return (
     <div className="page-stack">

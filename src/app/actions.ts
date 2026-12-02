@@ -68,7 +68,7 @@ export async function logoutAction() {
 }
 
 export async function createFakeAccountsAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   try {
     const count = z.coerce.number().int().min(1).max(200).parse(formData.get("count"));
     await createFakeAccounts(count, user.id, user.organizationId);
@@ -79,7 +79,7 @@ export async function createFakeAccountsAction(formData: FormData) {
 }
 
 export async function disconnectAccountAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const accountId = id.parse(formData.get("accountId"));
   try {
     await disconnectAccount(accountId, user.id, user.organizationId);
@@ -90,7 +90,7 @@ export async function disconnectAccountAction(formData: FormData) {
 }
 
 export async function hideDisconnectedAccountsAction() {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   let count = 0;
   try {
     count = await hideDisconnectedAccounts(user.organizationId);
@@ -102,7 +102,7 @@ export async function hideDisconnectedAccountsAction() {
 }
 
 export async function verifyAccountAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const accountId = id.parse(formData.get("accountId"));
   try {
     await verifyAccount(accountId, user.organizationId);
@@ -113,7 +113,7 @@ export async function verifyAccountAction(formData: FormData) {
 }
 
 export async function verifyConnectedAccountsAction() {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   let result = { ok: 0, reconnect: 0, failed: 0 };
   try {
     result = await verifyConnectedAccounts(user.organizationId);
@@ -128,7 +128,7 @@ export async function verifyConnectedAccountsAction() {
 }
 
 export async function requestHighlightCheckAction() {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   if (!(await requestHighlightCheck(user.organizationId))) {
     const [checker] = await getSqlClient()<{ has_key: boolean }[]>`
       SELECT key_hash IS NOT NULL AS has_key FROM highlight_checkers WHERE organization_id = ${user.organizationId}
@@ -140,7 +140,7 @@ export async function requestHighlightCheckAction() {
 }
 
 export async function cancelHighlightCheckAction() {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   await finishHighlightCheck(user.organizationId, "Conferência cancelada no painel.");
   revalidatePath("/contas");
   redirect("/contas");
@@ -154,7 +154,7 @@ function safeReturnPath(value: FormDataEntryValue | null, fallback: string) {
 export async function setAccountsNewStatusAction(formData: FormData) {
   // Mesmo formulário da barra de seleção em lote: "Aplicar conexão" marca manual/automática.
   if (formData.get("intent") === "connection") return setAccountsConnectionModeAction(formData);
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const returnTo = safeReturnPath(formData.get("returnTo"), "/contas");
   const destination = new URL(returnTo, "http://localhost");
   destination.searchParams.delete("erro");
@@ -189,7 +189,7 @@ export async function setAccountsNewStatusAction(formData: FormData) {
 }
 
 export async function setAccountsConnectionModeAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const destination = new URL(safeReturnPath(formData.get("returnTo"), "/contas"), "http://localhost");
   for (const key of ["erro", "ok", "conectada"]) destination.searchParams.delete(key);
   try {
@@ -210,7 +210,7 @@ export async function setAccountsConnectionModeAction(formData: FormData) {
 }
 
 export async function setAccountGroupAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const destination = new URL(safeReturnPath(formData.get("returnTo"), "/contas"), "http://localhost");
   for (const key of ["erro", "ok", "conectada"]) destination.searchParams.delete(key);
   try {
@@ -229,7 +229,7 @@ export async function setAccountGroupAction(formData: FormData) {
 }
 
 export async function refreshInsightsAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin(["analises", "contas"]);
   const accountId = z.uuid().optional().parse(formData.get("accountId") || undefined);
   const returnTo = safeReturnPath(formData.get("returnTo"), "/analises");
   let count = 0;
@@ -244,7 +244,7 @@ export async function refreshInsightsAction(formData: FormData) {
 }
 
 export async function banAccountAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const accountId = id.parse(formData.get("accountId"));
   try {
     await banAccount(accountId, String(formData.get("reason") ?? ""), user.id, user.organizationId);
@@ -258,7 +258,7 @@ export async function banAccountAction(formData: FormData) {
 }
 
 export async function unbanAccountAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const accountId = id.parse(formData.get("accountId"));
   try {
     await unbanAccount(accountId, user.id, user.organizationId);
@@ -272,7 +272,7 @@ export async function unbanAccountAction(formData: FormData) {
 }
 
 export async function createGroupAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("grupos");
   try {
     await createGroup(
       String(formData.get("name") ?? ""),
@@ -288,7 +288,7 @@ export async function createGroupAction(formData: FormData) {
 }
 
 export async function updateGroupMembersAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("grupos");
   const groupId = id.parse(formData.get("groupId"));
   try {
     await replaceGroupMembers(
@@ -303,7 +303,7 @@ export async function updateGroupMembersAction(formData: FormData) {
 }
 
 export async function updateGroupAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("grupos");
   const parsed = z.object({
     groupId: id,
     name: z.string().trim().min(1, "Nome do grupo é obrigatório").max(120),
@@ -330,7 +330,7 @@ export async function updateGroupAction(formData: FormData) {
 }
 
 export async function deleteGroupAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("grupos");
   try {
     await deleteGroup(id.parse(formData.get("groupId")), user.organizationId);
     revalidatePath("/grupos");
@@ -343,7 +343,7 @@ const metaAppSecret = z.string({ error: "Informe o Instagram App Secret" }).trim
   .regex(/^\S{16,128}$/, "Instagram App Secret inválido");
 
 export async function saveMetaAppAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("meta-apps");
   const editing = Boolean(formData.get("id"));
   const parsed = z.object({
     id: id.optional(),
@@ -367,7 +367,7 @@ export async function saveMetaAppAction(formData: FormData) {
 }
 
 export async function deleteMetaAppAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("meta-apps");
   try {
     await deleteMetaApp(user.organizationId, user.id, id.parse(formData.get("id")));
     revalidatePath("/meta-apps");
@@ -378,7 +378,7 @@ export async function deleteMetaAppAction(formData: FormData) {
 }
 
 export async function deleteMediaAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("midias");
   try {
     await deleteMedia(id.parse(formData.get("mediaId")), user.id, user.organizationId);
     revalidatePath("/midias");
@@ -388,7 +388,7 @@ export async function deleteMediaAction(formData: FormData) {
 }
 
 export async function createMediaFolderAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("midias");
   try {
     await createMediaFolder(
       z.string().trim().min(1).max(120).parse(formData.get("name")),
@@ -402,7 +402,7 @@ export async function createMediaFolderAction(formData: FormData) {
 }
 
 export async function renameMediaFolderAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("midias");
   try {
     await renameMediaFolder(
       id.parse(formData.get("folderId")),
@@ -417,7 +417,7 @@ export async function renameMediaFolderAction(formData: FormData) {
 }
 
 export async function deleteMediaFolderAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("midias");
   try {
     await deleteMediaFolder(id.parse(formData.get("folderId")), user.id, user.organizationId);
     revalidatePath("/midias");
@@ -427,7 +427,7 @@ export async function deleteMediaFolderAction(formData: FormData) {
 }
 
 export async function moveMediaAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("midias");
   try {
     const folderValue = String(formData.get("folderId") ?? "");
     await moveMedia(
@@ -443,7 +443,7 @@ export async function moveMediaAction(formData: FormData) {
 }
 
 export async function bulkMediaAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("midias");
   const returnTo = String(formData.get("returnTo") ?? "");
   const destination = new URL(/^\/midias(?:\?|$)/.test(returnTo) && !returnTo.includes("\\") ? returnTo : "/midias", "http://localhost");
   destination.searchParams.delete("erro");
@@ -467,7 +467,7 @@ export async function bulkMediaAction(formData: FormData) {
 }
 
 export async function createCampaignAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("campanhas");
   try {
     const publicationType = z
       .enum(["FEED_IMAGE", "FEED_VIDEO", "REEL", "STORY_IMAGE", "STORY_VIDEO", "CAROUSEL"])
@@ -489,7 +489,7 @@ export async function createCampaignAction(formData: FormData) {
 }
 
 export async function scheduleCampaignAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("campanhas");
   const campaignId = id.parse(formData.get("campaignId"));
   try {
     if (formData.get("intent") === "confirm") {
@@ -534,7 +534,7 @@ export async function scheduleCampaignAction(formData: FormData) {
 }
 
 export async function pauseCampaignAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("campanhas");
   const campaignId = id.parse(formData.get("campaignId"));
   try {
     await pauseCampaign(campaignId, user.id, user.organizationId);
@@ -545,7 +545,7 @@ export async function pauseCampaignAction(formData: FormData) {
 }
 
 export async function resumeCampaignAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("campanhas");
   const campaignId = id.parse(formData.get("campaignId"));
   try {
     await resumeCampaign(campaignId, user.id, user.organizationId);
@@ -556,7 +556,7 @@ export async function resumeCampaignAction(formData: FormData) {
 }
 
 export async function cancelCampaignAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("campanhas");
   const campaignId = id.parse(formData.get("campaignId"));
   try {
     await cancelCampaign(campaignId, user.id, user.organizationId);
@@ -567,7 +567,7 @@ export async function cancelCampaignAction(formData: FormData) {
 }
 
 export async function duplicateCampaignAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("campanhas");
   try {
     const copyId = await duplicateCampaign(id.parse(formData.get("campaignId")), user.id, user.organizationId);
     redirect(`/campanhas/${copyId}`);
@@ -578,7 +578,7 @@ export async function duplicateCampaignAction(formData: FormData) {
 }
 
 export async function retryJobAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin(["fila", "dashboard"]);
   try {
     await retryFailedJob(id.parse(formData.get("jobId")), user.id, user.organizationId);
     revalidatePath("/fila");
@@ -588,7 +588,7 @@ export async function retryJobAction(formData: FormData) {
 }
 
 export async function cancelJobAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin(["fila", "dashboard"]);
   try {
     await cancelPendingJob(id.parse(formData.get("jobId")), user.id, user.organizationId);
     revalidatePath("/fila");
@@ -664,7 +664,7 @@ async function loopInputFromForm(formData: FormData, user: { id: string; organiz
 }
 
 export async function createLoopAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("loops");
   try {
     const input = await loopInputFromForm(formData, user);
     const result = await createLoop(input);
@@ -678,7 +678,7 @@ export async function createLoopAction(formData: FormData) {
 }
 
 export async function updateLoopAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("loops");
   try {
     const input = await loopInputFromForm(formData, user);
     await updateLoop(id.parse(formData.get("loopId")), input);
@@ -691,7 +691,7 @@ export async function updateLoopAction(formData: FormData) {
 }
 
 export async function setLoopStatusAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("loops");
   try {
     await setLoopStatus(
       id.parse(formData.get("loopId")),
@@ -706,7 +706,7 @@ export async function setLoopStatusAction(formData: FormData) {
 }
 
 export async function deleteLoopAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("loops");
   try {
     await deleteLoop(id.parse(formData.get("loopId")), user.id, user.organizationId);
     revalidatePath("/loops");
@@ -753,7 +753,7 @@ async function scheduleInputFromForm(formData: FormData, user: { id: string; org
 }
 
 export async function createScheduleAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("escalas");
   try {
     const result = await createSchedule(await scheduleInputFromForm(formData, user));
     revalidatePath("/escalas");
@@ -765,7 +765,7 @@ export async function createScheduleAction(formData: FormData) {
 }
 
 export async function updateScheduleAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("escalas");
   try {
     const result = await updateSchedule(
       id.parse(formData.get("scheduleId")),
@@ -780,7 +780,7 @@ export async function updateScheduleAction(formData: FormData) {
 }
 
 export async function deleteScheduleAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("escalas");
   try {
     await deleteSchedule(id.parse(formData.get("scheduleId")), user.id, user.organizationId);
     revalidatePath("/escalas");
@@ -790,7 +790,7 @@ export async function deleteScheduleAction(formData: FormData) {
 }
 
 export async function saveSettingsAction(formData: FormData) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("configuracoes");
   try {
     const values = z
       .object({
@@ -838,7 +838,7 @@ export async function saveSettingsAction(formData: FormData) {
 
 // Botão "Parar Operação" do dashboard: pausa campanhas ativas e cancela os disparos ainda na fila.
 export async function stopOperationAction() {
-  const user = await requireAdmin();
+  const user = await requireAdmin("dashboard");
   try {
     const sql = getSqlClient();
     await sql`

@@ -91,7 +91,7 @@ function extraMetric(row: MediaRow) {
 }
 
 export default async function AnalyticsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("analises");
   const query = await searchParams;
   const [periodKey, , periodDays, periodDaysAgo] = PERIODS.find(([value]) => value === first(query.periodo)) ?? PERIODS[3];
   const accountId = z.uuid().safeParse(first(query.conta)).data;
