@@ -14,7 +14,7 @@ Cada cliente (login de dono) cria logins próprios para funcionários. O funcion
 - **Escolhida: cada página, server action e rota de API declara sua aba** (`requireAdmin("campanhas")`) e a checagem acontece no servidor. Mais arquivos tocados, mas mecânico e é o único que de fato bloqueia.
 
 ## Desenho
-- **Banco**: `organization_members.allowed_tabs text[]` (NULL = acesso total). OWNER/ADMIN sempre acesso total; funcionário = `MEMBER` com a lista.
+- **Banco**: `organization_members.allowed_tabs text[]`. OWNER/ADMIN sempre acesso total (a coluna é ignorada); funcionário = `MEMBER` e só acessa as abas da lista (NULL = nenhuma).
 - **Abas marcáveis**: dashboard, contas, meta-apps, analises, grupos, midias, downloader, campanhas, loops, escalas, fila, configuracoes. Subpáginas seguem a aba-mãe (`contas/[id]`, `analises/banidas`, `fila/historico`, `campanhas/nova`, `campanhas/[id]`).
 - **Checagem**: `currentUser()` já consulta o banco a cada request; passa a trazer `allowed_tabs`. Aba negada em página → redirect para a primeira aba liberada; em action/API → erro 403. Mudança de abas ou remoção vale no próximo clique (sem relogar). Remoção também incrementa `session_version`.
 - **Ação usada em mais de uma aba**: pertence a qualquer uma das abas que a usam (passa se o funcionário tiver uma delas).
