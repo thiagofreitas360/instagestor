@@ -716,6 +716,10 @@ export const publicationJobs = pgTable(
     index("publication_jobs_organization_status_retry_idx").on(table.organizationId, table.status, table.nextAttemptAt),
     index("publication_jobs_organization_account_idx").on(table.organizationId, table.instagramAccountId),
     index("publication_jobs_organization_campaign_idx").on(table.organizationId, table.campaignId),
+    // claimJob filtra por status sem organization_id; sem este índice ele varre a tabela inteira a cada poll.
+    index("publication_jobs_claimable_idx").on(table.status, table.scheduledAt).where(
+      sql`${table.status} IN ('QUEUED', 'RETRY_WAIT')`,
+    ),
     index("publication_jobs_stale_lock_idx").on(table.lockExpiresAt),
     index("publication_jobs_auto_comment_due_idx").on(table.autoCommentStatus, table.autoCommentScheduledAt),
     index("publication_jobs_auto_comment_stale_lock_idx").on(table.autoCommentLockExpiresAt),

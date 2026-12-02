@@ -58,6 +58,8 @@ type JobDetails = ClaimedJob & {
 
 class LostLeaseError extends Error {}
 const CONTAINER_MAX_WAIT_MS = 60 * 60 * 1000;
+// ponytail: conta qualquer recusa definitiva da Meta, inclusive por mídia que ela rejeita; filtrar por código de erro se tirar conta saudável do ar.
+const ACCOUNT_FAILURE_LIMIT = 3;
 
 function containerWaitExpired(job: JobDetails) {
   if (!job.container_started_at) return false;
@@ -880,6 +882,28 @@ export async function processClaimedJob(job: ClaimedJob, workerId: string) {
         errorKind: error.kind,
         errorMessage: error.message,
       });
+    }
+    // Sem isto o loop recria um job a cada falha e uma conta suspensa enche a fila para sempre.
+    if (["VALIDATION", "PERMANENT"].includes(error.kind) && error.httpStatus && processingAccountState) {
+      const recent = await getSqlClient()<Array<{ failed: boolean }>>`
+        SELECT (status = 'FAILED' AND last_error_type IN ('VALIDATION', 'PERMANENT') AND last_http_status IS NOT NULL) AS failed
+        FROM publication_jobs
+        WHERE organization_id = ${job.organization_id} AND instagram_account_id = ${job.instagram_account_id}
+          AND status IN ('PUBLISHED', 'FAILED')
+        ORDER BY finished_at DESC NULLS LAST LIMIT ${ACCOUNT_FAILURE_LIMIT}
+      `;
+      if (recent.length === ACCOUNT_FAILURE_LIMIT && recent.every((row) => row.failed)) {
+        await markAccountUnavailableIfCurrent({
+          organizationId: job.organization_id,
+          accountId: job.instagram_account_id,
+          expectedEncryptedToken: processingAccountState.encryptedAccessToken,
+          expectedStatus: processingAccountState.status,
+          nextStatus: "REAUTH_REQUIRED",
+          errorCode: error.code,
+          errorKind: error.kind,
+          errorMessage: `${ACCOUNT_FAILURE_LIMIT} falhas seguidas ao publicar: ${error.message}`,
+        });
+      }
     }
     log("error", "worker", "job_failed", {
       job_id: job.id,

@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS "publication_jobs_claimable_idx" ON "publication_jobs" USING btree ("status","scheduled_at") WHERE "publication_jobs"."status" IN ('QUEUED', 'RETRY_WAIT');
