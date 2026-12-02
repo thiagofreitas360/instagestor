@@ -3,7 +3,8 @@ import { getSqlClient } from "@/db/client";
 import { claimAutoComment, claimJob, processClaimedAutoComment, processClaimedJob } from "@/jobs/queue";
 import { encryptToken } from "@/lib/crypto";
 import { resetEnvForTests } from "@/lib/env";
-import { resetInstagramProviderForTests } from "@/providers";
+import { InstagramError } from "@/lib/errors";
+import { getInstagramProvider, resetInstagramProviderForTests } from "@/providers";
 import { createUser, TEST_ORGANIZATION_ID } from "./helpers";
 
 type Scenario = "success" | "http_500" | "http_501" | "ambiguous_publish" | "token_expired";
@@ -237,5 +238,35 @@ describe("pipeline persistente de publicação", () => {
       SELECT status, last_error_code FROM publication_jobs WHERE id = ${fixture.jobId}
     `;
     expect(job).toEqual({ status: "FAILED", last_error_code: "CONTAINER_PROCESSING_TIMEOUT" });
+  });
+
+  it("manda a conta para Reconectar na terceira falha definitiva seguida", async () => {
+    const fixture = await publishingFixture("success");
+    const sql = getSqlClient();
+    getInstagramProvider().getPublishingLimit = async () => {
+      throw new InstagramError("Unsupported request - method type: get", "VALIDATION", "META_100", 400);
+    };
+    const accountStatus = async () => (await sql<{ status: string }[]>`
+      SELECT status FROM instagram_accounts WHERE id = ${fixture.accountId}
+    `)[0].status;
+
+    for (const position of [0, 1, 2]) {
+      if (position > 0) {
+        await sql`UPDATE campaigns SET status = 'RUNNING' WHERE id = ${fixture.campaignId}`;
+        await sql`
+          INSERT INTO publication_jobs (
+            organization_id, campaign_id, instagram_account_id, scheduled_at, publication_position,
+            direct_media_asset_id, publication_type_override
+          )
+          SELECT ${TEST_ORGANIZATION_ID}, ${fixture.campaignId}, ${fixture.accountId}, now() - interval '1 minute', ${position},
+            media_asset_id, 'FEED_IMAGE'
+          FROM campaign_media WHERE campaign_id = ${fixture.campaignId}
+        `;
+      }
+      const claim = await claimJob("suspended-account");
+      expect(claim).not.toBeNull();
+      await processClaimedJob(claim!, "suspended-account");
+      expect(await accountStatus()).toBe(position < 2 ? "CONNECTED" : "REAUTH_REQUIRED");
+    }
   });
 });

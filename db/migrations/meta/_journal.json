@@ -239,6 +239,13 @@
       "when": 1795196836591,
       "tag": "0033_lethal_iron_patriot",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796175990447,
+      "tag": "0034_brainy_sandman",
+      "breakpoints": true
     }
   ]
 }
