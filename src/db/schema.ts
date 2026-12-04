@@ -810,6 +810,9 @@ export const accountMedia = pgTable(
     commentsCount: integer("comments_count"),
     views: integer("views"),
     reach: integer("reach"),
+    // Foto única de views/alcance quando o post completa 24h (ranking das primeiras postagens do loop).
+    views24h: integer("views_24h"),
+    reach24h: integer("reach_24h"),
     shares: integer("shares"),
     saved: integer("saved"),
     totalInteractions: integer("total_interactions"),

@@ -60,6 +60,28 @@ describe("runInsightsSync", () => {
     expect(row.biography).toContain("Bio");
   });
 
+  it("tira a foto de 24h uma única vez e só entre 24h e 30h de post", async () => {
+    const sql = getSqlClient();
+    const [account] = await fakeAccounts(1);
+    const read = async (id: string) => (await sql<Array<{ views: number | null; reach: number | null; views_24h: number | null; reach_24h: number | null }>>`
+      SELECT views, reach, views_24h, reach_24h FROM account_media WHERE id = ${id}
+    `)[0];
+    const dayOld = `fake_media_${account.instagram_user_id}_0`; // fake provider: postado há 24h
+    const weekOld = `fake_media_${account.instagram_user_id}_1`; // fake provider: postado há 6 dias
+
+    await runInsightsSync("w");
+    const first = await read(dayOld);
+    expect(first.views_24h).not.toBeNull();
+    expect(first.views_24h).toBe(first.views);
+    expect(first.reach_24h).toBe(first.reach);
+    expect(await read(weekOld)).toMatchObject({ views_24h: null, reach_24h: null });
+
+    await sql`UPDATE account_media SET views_24h = 7, reach_24h = 8 WHERE id = ${dayOld}`;
+    await sql`UPDATE instagram_accounts SET insights_synced_at = now() - interval '2 hours'`;
+    await runInsightsSync("w");
+    expect(await read(dayOld)).toMatchObject({ views_24h: 7, reach_24h: 8 });
+  });
+
   it("não reprocessa conta sincronizada dentro do intervalo nem conta sem escopo", async () => {
     const sql = getSqlClient();
     await fakeAccounts(1);
