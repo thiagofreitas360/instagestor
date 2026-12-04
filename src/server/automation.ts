@@ -477,7 +477,11 @@ export async function reschedulePendingLoopJobs(sql: TransactionSql, organizatio
   return changes;
 }
 
-// Mídias são sorteadas, nunca seguem a ordem do pool. Regra principal: a conta não repete mídia no
+export const RANKED_FIRST_POSTS = 10;
+
+// Nos primeiros posts da conta no loop (firstDayScores preenchido), vão primeiro os 10 vídeos de maior nota
+// de 24h que a conta ainda não usou: o menos usado pelas outras contas hoje, empate → maior nota.
+// Fora disso, mídias são sorteadas, nunca seguem a ordem do pool. Regra principal: a conta não repete mídia no
 // mesmo dia; entre as inéditas do dia, sorteia entre as que as outras contas do loop menos usaram hoje
 // (publicadas ou já agendadas). Esgotado o pool no dia, repete na ordem em que postou (a mais antiga primeiro).
 export function chooseLoopMedia(input: {
@@ -489,6 +493,7 @@ export function chooseLoopMedia(input: {
   videosSinceImage: number;
   lastPostedToday: Map<string, number>;
   usedByOthersToday: Map<string, number>;
+  firstDayScores?: Map<string, number>;
   random?: (max: number) => number;
 }) {
   const used = new Set(input.usedMediaIds);
@@ -500,10 +505,19 @@ export function chooseLoopMedia(input: {
   }
   if (!pool.length) return null;
 
+  const usage = (item: LoopMediaRow) => input.usedByOthersToday.get(item.media_asset_id) ?? 0;
+  const score = (item: LoopMediaRow) => input.firstDayScores?.get(item.media_asset_id);
+  const ranked = pool
+    .filter((item) => score(item) !== undefined && !used.has(item.id))
+    .sort((a, b) => score(b)! - score(a)!)
+    .slice(0, RANKED_FIRST_POSTS)
+    .filter((item) => !input.lastPostedToday.has(item.media_asset_id));
   const fresh = pool.filter((item) => !input.lastPostedToday.has(item.media_asset_id));
   let selected: LoopMediaRow;
-  if (fresh.length) {
-    const usage = (item: LoopMediaRow) => input.usedByOthersToday.get(item.media_asset_id) ?? 0;
+  if (ranked.length) {
+    // reduce mantém o primeiro no empate, que é o de maior nota.
+    selected = ranked.reduce((best, item) => (usage(item) < usage(best) ? item : best));
+  } else if (fresh.length) {
     const least = Math.min(...fresh.map(usage));
     const tied = fresh.filter((item) => usage(item) === least);
     selected = tied[(input.random ?? ((max) => randomInt(max)))(tied.length)];
@@ -587,6 +601,22 @@ export async function scheduleNextLoopJob(input: {
       ORDER BY relation.position
     `;
 
+    const [{ published }] = await sql<Array<{ published: number }>>`
+      SELECT count(*)::int AS published FROM publication_jobs
+      WHERE organization_id = ${input.organizationId} AND loop_id = ${input.loopId}
+        AND instagram_account_id = ${input.accountId} AND status = 'PUBLISHED'
+    `;
+    // ponytail: varre os posts com foto de 24h da organização a cada agendamento na fase; índice parcial em account_media se ficar lento.
+    const scores = published < RANKED_FIRST_POSTS && media.length ? await sql<Array<{ media_asset_id: string; score: number }>>`
+      SELECT job.direct_media_asset_id AS media_asset_id,
+        avg(coalesce(m.views_24h, 0) + coalesce(m.reach_24h, 0))::float8 AS score
+      FROM account_media m
+      JOIN publication_jobs job ON job.organization_id = m.organization_id AND job.id = m.published_job_id
+      WHERE m.organization_id = ${input.organizationId} AND (m.views_24h IS NOT NULL OR m.reach_24h IS NOT NULL)
+        AND job.direct_media_asset_id = ANY(${media.map((row) => row.media_asset_id)}::uuid[])
+      GROUP BY job.direct_media_asset_id
+    ` : null;
+
     const [preferences] = await sql<Array<{ default_timezone: string }>>`
       SELECT default_timezone FROM settings WHERE organization_id = ${input.organizationId}
     `;
@@ -623,6 +653,7 @@ export async function scheduleNextLoopJob(input: {
       lastPostedToday: new Map(usage.filter((row) => row.last_posted_here)
         .map((row) => [row.media_asset_id, new Date(row.last_posted_here!).getTime()])),
       usedByOthersToday: new Map(usage.map((row) => [row.media_asset_id, row.used_by_others])),
+      firstDayScores: scores ? new Map(scores.map((row) => [row.media_asset_id, row.score])) : undefined,
     });
     if (!choice) {
       await sql`

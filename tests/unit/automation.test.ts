@@ -36,6 +36,32 @@ describe("loop media choice", () => {
   });
 });
 
+describe("first-day ranking", () => {
+  const firstDayScores = new Map([["v1", 100], ["v2", 900], ["v3", 500]]);
+
+  it("posts the highest first-day score first", () => {
+    expect(pick({ firstDayScores })).toBe("v2");
+  });
+
+  it("skips what the account already used in the loop and spreads ties across accounts today", () => {
+    expect(pick({ firstDayScores, usedMediaIds: ["rel-v2"] })).toBe("v3");
+    expect(pick({ firstDayScores, usedByOthersToday: new Map([["v2", 1]]) })).toBe("v3");
+  });
+
+  it("only considers the top 10 scores", () => {
+    const media = Array.from({ length: 12 }, (_, index) => ({
+      id: `rel-r${index}`, media_asset_id: `r${index}`, media_kind: "VIDEO" as const, position: index,
+    }));
+    const scores = new Map(media.slice(0, 11).map((item, index) => [item.media_asset_id, 1000 - index]));
+    const busy = new Map(media.slice(0, 10).map((item) => [item.media_asset_id, 1]));
+    expect(pick({ media, firstDayScores: scores, usedByOthersToday: busy })).toBe("r0");
+  });
+
+  it("falls back to the random draw once ranked videos run out", () => {
+    expect(pick({ firstDayScores, usedMediaIds: ["rel-v1", "rel-v2", "rel-v3"], random: () => 3 })).toBe("v4");
+  });
+});
+
 describe("automation scheduling", () => {
   it("doubles both intervals after selecting the follower tier and keeps the daily limit", () => {
     const input = { followerCount: null, tieredLimits: true, tierFollowerThreshold: 10000,
