@@ -66,8 +66,13 @@ describe("runInsightsSync", () => {
     const read = async (id: string) => (await sql<Array<{ views: number | null; reach: number | null; views_24h: number | null; reach_24h: number | null }>>`
       SELECT views, reach, views_24h, reach_24h FROM account_media WHERE id = ${id}
     `)[0];
-    const dayOld = `fake_media_${account.instagram_user_id}_0`; // fake provider: postado há 24h
+    const dayOld = `fake_media_${account.instagram_user_id}_0`;
     const weekOld = `fake_media_${account.instagram_user_id}_1`; // fake provider: postado há 6 dias
+    // O fake posta "há exatamente 24h" pelo relógio do Node; fixa 25h pelo relógio do banco (o upsert não muda posted_at).
+    await sql`
+      INSERT INTO account_media (id, organization_id, instagram_account_id, media_type, product_type, posted_at)
+      VALUES (${dayOld}, ${TEST_ORGANIZATION_ID}, ${account.id}, 'VIDEO', 'REELS', now() - interval '25 hours')
+    `;
 
     await runInsightsSync("w");
     const first = await read(dayOld);
