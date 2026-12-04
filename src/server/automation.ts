@@ -614,6 +614,12 @@ export async function scheduleNextLoopJob(input: {
       JOIN publication_jobs job ON job.organization_id = m.organization_id AND job.id = m.published_job_id
       WHERE m.organization_id = ${input.organizationId} AND (m.views_24h IS NOT NULL OR m.reach_24h IS NOT NULL)
         AND job.direct_media_asset_id = ANY(${media.map((row) => row.media_asset_id)}::uuid[])
+        -- used_media_ids é zerado quando a conta sai/volta ou a mídia volta ao pool; o histórico de publicações não.
+        AND job.direct_media_asset_id NOT IN (
+          SELECT mine.direct_media_asset_id FROM publication_jobs mine
+          WHERE mine.organization_id = ${input.organizationId} AND mine.instagram_account_id = ${input.accountId}
+            AND mine.status = 'PUBLISHED' AND mine.direct_media_asset_id IS NOT NULL
+        )
       GROUP BY job.direct_media_asset_id
     ` : null;
 

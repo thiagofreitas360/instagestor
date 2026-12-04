@@ -42,8 +42,10 @@ qualquer conta da organização, restrito aos vídeos do pool do loop.
 
 **Escolha** (`scheduleNextLoopJob` / `chooseLoopMedia` em `src/server/automation.ts`):
 - "Fase de ranking" = a conta tem menos de 10 jobs `PUBLISHED` neste loop.
-- Na fase de ranking, candidatos = vídeos do pool (já filtrado por tipo de mídia/imagem a cada N) que têm nota e que
-  a conta ainda não usou no loop (`used_media_ids`), limitados aos 10 de maior nota.
+- Na fase de ranking, candidatos = vídeos do pool (já filtrado por tipo de mídia/imagem a cada N) que têm nota, que
+  a conta ainda não usou no loop (`used_media_ids`) e que ela nunca publicou em lugar nenhum (histórico de jobs
+  `PUBLISHED` da conta — `used_media_ids` é zerado quando a conta sai e volta ou a mídia volta ao pool),
+  limitados aos 10 de maior nota.
   Escolhe o menos usado pelas outras contas hoje; empate → maior nota.
 - Sem candidatos ranqueados (ranking vazio ou esgotado) ou fora da fase → regra atual, sem mudança.
 
@@ -53,6 +55,12 @@ qualquer conta da organização, restrito aos vídeos do pool do loop.
 - Nota = views + alcance somados, peso igual.
 - Janela de captura da foto: 24h a 30h.
 - Conta da fase = jobs publicados neste loop (falhas não contam).
+
+## Decididos depois da revisão (deixar como está)
+
+- Contas novas de loops diferentes com a mesma pasta podem postar o mesmo vídeo do topo no mesmo dia (a regra de
+  "não repetir hoje" só olha o próprio loop).
+- Sem nota mínima: um vídeo com nota fraca ainda passa na frente dos vídeos sem nota enquanto o ranking enche.
 
 ## Para quem implementar
 

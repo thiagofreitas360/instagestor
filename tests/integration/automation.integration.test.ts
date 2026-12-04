@@ -328,6 +328,42 @@ describe("loops", () => {
     expect(scheduled.direct_media_asset_id).not.toBe(top.id);
   });
 
+  it("does not rank videos the account already published, even outside this loop", async () => {
+    const sql = getSqlClient();
+    const actorUserId = await createUser("reposted-loop@example.test");
+    const [account, other] = await createAccounts(2, "reposted_loop");
+    const media = await createMedia("VIDEO", 3);
+    const [top, second] = media;
+    const [campaign] = await sql<Array<{ id: string }>>`
+      INSERT INTO campaigns (organization_id, name, publication_type, status, delay_mode, delay_fixed_seconds, target_order, created_by)
+      VALUES (${TEST_ORGANIZATION_ID}, 'antiga', 'REEL', 'COMPLETED', 'FIXED', 0, 'SELECTED', ${actorUserId}) RETURNING id
+    `;
+    // "other" deu nota a "top" (1400) e "second" (500); a própria conta já publicou "top" (ex.: antes de sair e voltar ao loop).
+    const published = await sql<Array<{ id: string }>>`
+      INSERT INTO publication_jobs ${sql([
+        { media: top.id, account: other.id, meta: "reposted_top" },
+        { media: second.id, account: other.id, meta: "reposted_second" },
+        { media: top.id, account: account.id, meta: null },
+      ].map((row, position) => ({
+        organization_id: TEST_ORGANIZATION_ID, campaign_id: campaign.id, direct_media_asset_id: row.media, publication_position: position,
+        instagram_account_id: row.account, scheduled_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+        status: "PUBLISHED", meta_media_id: row.meta, published_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      })))}
+      RETURNING id
+    `;
+    await sql`
+      INSERT INTO account_media (id, organization_id, instagram_account_id, media_type, product_type, posted_at, views_24h, reach_24h, published_job_id)
+      VALUES ('reposted_top', ${TEST_ORGANIZATION_ID}, ${other.id}, 'VIDEO', 'REELS', now() - interval '2 days', 1000, 400, ${published[0].id}),
+        ('reposted_second', ${TEST_ORGANIZATION_ID}, ${other.id}, 'VIDEO', 'REELS', now() - interval '2 days', 300, 200, ${published[1].id})
+    `;
+
+    const created = await createLoop(loopInput({ actorUserId, name: "Loop sem repost", accountIds: [account.id], media }));
+    const [first] = await sql<Array<{ direct_media_asset_id: string }>>`
+      SELECT direct_media_asset_id FROM publication_jobs WHERE loop_id = ${created.loopId}
+    `;
+    expect(first.direct_media_asset_id).toBe(second.id);
+  });
+
   it("lets each loop account publish without waiting for a stuck account", async () => {
     const sql = getSqlClient();
     const actorUserId = await createUser("parallel-loop@example.test");
