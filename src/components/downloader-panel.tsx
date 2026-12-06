@@ -195,6 +195,10 @@ export function DownloaderPanel() {
       setError("Escolha o que buscar: reels, fotos, stories ou destaques.");
       return;
     }
+    if (!extVersion) {
+      setError("A extensão não está conectada a esta aba. Recarregue a página após instalar ou atualizar a extensão neste mesmo navegador e perfil.");
+      return;
+    }
     setError("");
     setAviso("");
     setItems([]);
@@ -209,7 +213,7 @@ export function DownloaderPanel() {
     if (doStories) {
       send({ type: "INSTA_PANEL_STORIES_REQUEST", usuario, destaqueId, stories: wantStories, destaques: wantDestaques });
     }
-  }, [input, range, wantReels, wantPhotos, wantStories, wantDestaques]);
+  }, [input, range, wantReels, wantPhotos, wantStories, wantDestaques, extVersion]);
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -259,7 +263,7 @@ export function DownloaderPanel() {
   const hint = useMemo(() => {
     if (!checkedExt) return { tone: "wait", text: "Procurando a extensão InstaGestor Downloader neste navegador…" };
     if (extVersion) return { tone: "ok", text: `Extensão conectada (v${extVersion}).` };
-    return { tone: "warn", text: "Extensão não encontrada. Instale pelo bloco abaixo e recarregue a página." };
+    return { tone: "warn", text: "Extensão sem conexão com esta aba. Se já instalou neste navegador e perfil, recarregue esta página." };
   }, [checkedExt, extVersion]);
 
   return (

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "InstaGestor Downloader",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Baixe reels, fotos, stories e destaques do Instagram em ZIP com a conta logada no seu navegador. Integra com o painel do InstaGestor.",
   "author": "InstaGestor",
   "homepage_url": "https://instagestor.orbih.shop",
@@ -14,8 +14,8 @@
   ],
   "host_permissions": [
     "https://www.instagram.com/*",
-    "https://scontent*.cdninstagram.com/*",
-    "https://scontent*.fbcdn.net/*",
+    "https://*.cdninstagram.com/*",
+    "https://*.fbcdn.net/*",
     "https://instagestor.orbih.shop/*",
     "https://www.instagestor.orbih.shop/*",
     "https://redegestor.thautomacoes.shop/*",

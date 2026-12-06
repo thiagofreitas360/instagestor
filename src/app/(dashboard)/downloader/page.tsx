@@ -3,8 +3,8 @@ import { requireAdmin } from "@/server/auth";
 
 export const metadata = { title: "Downloader · InstaGestor" };
 
-const EXT_VERSION = "1.0.2";
-const EXT_ZIP = "/downloads/instagestor-downloader.zip";
+const EXT_VERSION = "1.0.3";
+const EXT_ZIP = `/downloads/instagestor-downloader.zip?v=${EXT_VERSION}`;
 
 const steps = [
   { n: 1, title: "Cole o perfil", text: "Link do perfil, @usuário, ou o link de um story, destaque, post ou reel." },
@@ -62,7 +62,7 @@ export default async function DownloaderPage() {
           <li>Abra <code>chrome://extensions</code> no Chrome ou Edge.</li>
           <li>Ative o <b>Modo do desenvolvedor</b> (canto superior direito).</li>
           <li>Clique em <b>Carregar sem compactação</b> e selecione a pasta extraída.</li>
-          <li>Pronto — o ícone aparece na barra de extensões. Não precisa repetir.</li>
+          <li>Use o mesmo navegador e perfil do Instagram e do painel. <b>Recarregue esta página</b> após instalar ou atualizar a extensão e aguarde “Extensão conectada”.</li>
         </ol>
       </section>
     </div>
