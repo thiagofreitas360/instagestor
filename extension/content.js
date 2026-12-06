@@ -228,8 +228,16 @@
     if (result.length === 0) {
       // Se mesmo após a resolução direta não vier nenhum vídeo, envia os shortcodes pro servidor
       if (codigos.length) {
+        // Antes voltava mudo: o painel só mostrava "0 vídeos" sem a causa. O
+        // motivo real (429, HTML, formato novo da API) já está em erros[] e em
+        // diagnostico() — mandar como aviso é o que torna o problema visível.
+        chrome.runtime.sendMessage({
+          action: 'SCAN_WARN',
+          texto: (erros.length ? `${erros.slice(0, 3).join(' | ')} ` : 'Nenhum vídeo resolvido a partir da grade. ')
+               + `[${diagnostico()}]`,
+        });
         chrome.runtime.sendMessage({ action: 'SCAN_DONE', total: 0 });
-        progress(100, `${codigos.length} post(s) na grade — tentando servidor...`);
+        progress(100, `${codigos.length} post(s) na grade — 0 vídeo(s) resolvido(s).`);
         return { posts: [], codigos };
       }
       throw new Error(

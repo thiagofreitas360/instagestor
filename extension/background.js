@@ -402,11 +402,19 @@ function setupScanListener(tabId, username, rangeFrom, rangeTo, targets = ['reel
           setTimeout(() => {
             chrome.tabs.sendMessage(tabId, { action: 'SCAN_PROFILE', username, rangeFrom, rangeTo, targets }, (response2) => {
               clearTimeout(safetyTimer);
-              closeScan();
               if (chrome.runtime.lastError || !response2) {
-                forwardToPanel({ type: 'INSTAZIP_ERROR', error: 'Não foi possível acessar o Instagram. Certifique-se de estar logado.' });
+                // Sem resposta do content script: reporta o motivo real + a
+                // última URL da aba (login, bloqueio, redirect) antes de fechar,
+                // pra o erro ser diagnosticável sem precisar de build especial.
+                const motivo = (chrome.runtime.lastError && chrome.runtime.lastError.message) || 'content script não respondeu';
+                chrome.tabs.get(tabId, (t) => {
+                  const url = (t && t.url) || '??';
+                  closeScan();
+                  forwardToPanel({ type: 'INSTAZIP_ERROR', error: `Não foi possível acessar o Instagram (${motivo}). Última página: ${url}. Verifique se está logado e tente de novo.` });
+                });
                 return;
               }
+              closeScan();
               handleScanResponse(response2);
             });
           }, 4000);
