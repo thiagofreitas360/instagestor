@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { DateTime } from "luxon";
 import { getSqlClient } from "@/db/client";
-import { stopOperationAction } from "@/app/actions";
-import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { CopyWebhook } from "@/components/copy-webhook";
 import { QueueTable, type QueueRow } from "@/components/queue-table";
 import { SalesChart } from "@/components/sales-chart";
@@ -217,14 +215,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </form>
           <Link className="tb-btn" href="/dashboard">Limpar</Link>
           <Link className="tb-btn tb-refresh" href={currentHref}>{icons.refresh}Atualizar</Link>
-          <form action={stopOperationAction}>
-            <ConfirmSubmitButton
-              className="tb-btn tb-stop"
-              message="Parar as postagens pendentes e em andamento? As campanhas ativas serão pausadas e a fila será limpa."
-            >
-              {icons.stop}Parar operação
-            </ConfirmSubmitButton>
-          </form>
         </div>
       </div>
 

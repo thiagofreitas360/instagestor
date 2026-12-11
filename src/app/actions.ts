@@ -851,27 +851,3 @@ export async function saveSettingsAction(formData: FormData) {
     back("/configuracoes", error);
   }
 }
-
-// Botão "Parar Operação" do dashboard: pausa campanhas ativas e cancela os disparos ainda na fila.
-export async function stopOperationAction() {
-  const user = await requireAdmin("dashboard");
-  try {
-    const sql = getSqlClient();
-    await sql`
-      UPDATE campaigns SET status = 'PAUSED', paused_at = now(), updated_at = now()
-      WHERE organization_id = ${user.organizationId} AND status IN ('RUNNING', 'SCHEDULED')
-    `;
-    await sql`
-      UPDATE publication_jobs
-      SET status = 'CANCELLED', finished_at = now(), last_error_message = 'Operação interrompida', updated_at = now()
-      WHERE organization_id = ${user.organizationId} AND status IN ('QUEUED', 'RETRY_WAIT')
-    `;
-    revalidatePath("/dashboard");
-    revalidatePath("/fila");
-    revalidatePath("/campanhas");
-  } catch (error) {
-    if (error && typeof error === "object" && "digest" in error) throw error;
-    back("/dashboard", error);
-  }
-  redirect(`/dashboard?ok=${encodeURIComponent("Operação interrompida: campanhas pausadas e fila limpa")}`);
-}
