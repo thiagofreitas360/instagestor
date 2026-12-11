@@ -260,6 +260,13 @@
       "when": 1796394303924,
       "tag": "0036_deep_starfox",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797010149460,
+      "tag": "0037_auto_enroll_loop",
+      "breakpoints": true
     }
   ]
 }

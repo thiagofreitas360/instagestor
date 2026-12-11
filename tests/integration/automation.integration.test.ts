@@ -4,7 +4,8 @@ import { getSqlClient } from "@/db/client";
 import { claimJob, processClaimedJob } from "@/jobs/queue";
 import { encryptToken } from "@/lib/crypto";
 import {
-  createLoop, createSchedule, deleteLoop, scheduleNextLoopJob, setLoopStatus, updateLoop, updateSchedule, type LoopInput,
+  autoEnrollNewAccount, createLoop, createSchedule, deleteLoop, scheduleNextLoopJob, setAutoEnrollLoop,
+  setLoopStatus, updateLoop, updateSchedule, type LoopInput,
 } from "@/server/automation";
 import { disconnectAccount } from "@/server/accounts";
 import { deleteMediaFolder, moveMedia } from "@/server/media";
@@ -711,5 +712,41 @@ describe("recurring schedules", () => {
     expect(queued.direct_media_asset_id).toBe(media[1].id);
     expect(queued.auto_comment_text).toBe("Confira o link na bio");
     expect(new Date(queued.scheduled_at).toISOString()).toBe("2030-01-08T21:00:00.000Z");
+  });
+});
+
+describe("matrícula automática de contas novas", () => {
+  it("coloca conta nova no loop configurado e agenda o 1º post; respeita desativar e conta já em loop", async () => {
+    const actorUserId = await createUser("auto-enroll@example.test");
+    const media = await createMedia("VIDEO", 2);
+    const [seed] = await createAccounts(1, "auto_enroll_seed");
+    const { loopId } = await createLoop(loopInput({ actorUserId, name: "Loop matrícula", accountIds: [seed.id], media }));
+    const sql = getSqlClient();
+
+    // Sem configuração: não matricula (modo manual).
+    const [off] = await createAccounts(1, "auto_enroll_off");
+    expect(await autoEnrollNewAccount(TEST_ORGANIZATION_ID, off.id)).toBeNull();
+
+    // Configurado: matricula e agenda o primeiro post.
+    await setAutoEnrollLoop(TEST_ORGANIZATION_ID, loopId, actorUserId);
+    const [fresh] = await createAccounts(1, "auto_enroll_on");
+    expect(await autoEnrollNewAccount(TEST_ORGANIZATION_ID, fresh.id)).toBe(loopId);
+    const membership = await sql`
+      SELECT 1 FROM loop_accounts
+      WHERE organization_id = ${TEST_ORGANIZATION_ID} AND loop_id = ${loopId} AND instagram_account_id = ${fresh.id}
+    `;
+    expect(membership).toHaveLength(1);
+    const jobs = await sql`
+      SELECT 1 FROM publication_jobs WHERE organization_id = ${TEST_ORGANIZATION_ID} AND instagram_account_id = ${fresh.id}
+    `;
+    expect(jobs.length).toBeGreaterThan(0);
+
+    // Conta que já está em um loop não é mexida de novo.
+    expect(await autoEnrollNewAccount(TEST_ORGANIZATION_ID, fresh.id)).toBeNull();
+
+    // Desmarcar volta ao manual.
+    await setAutoEnrollLoop(TEST_ORGANIZATION_ID, null, actorUserId);
+    const [after] = await createAccounts(1, "auto_enroll_after");
+    expect(await autoEnrollNewAccount(TEST_ORGANIZATION_ID, after.id)).toBeNull();
   });
 });

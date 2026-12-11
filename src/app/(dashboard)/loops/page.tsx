@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createLoopAction, deleteLoopAction, setLoopStatusAction, updateLoopAction } from "@/app/actions";
+import { createLoopAction, deleteLoopAction, setAutoEnrollLoopAction, setLoopStatusAction, updateLoopAction } from "@/app/actions";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { LoopAccountPicker, LoopMediaPool } from "@/components/loop-editor";
@@ -86,7 +86,7 @@ export default async function LoopsPage({ searchParams }: PageProps) {
   const env = getEnv();
   const commentsAvailable = env.INSTAGRAM_PROVIDER !== "meta";
   const query = await searchParams;
-  const [accounts, media, folders, allLoops] = await Promise.all([
+  const [accounts, media, folders, allLoops, [autoEnrollSetting]] = await Promise.all([
     getSqlClient()<Account[]>`
       SELECT account.id, account.username, account.display_name, account.profile_picture_url, account.status, account.is_new_account,
         account.warmup_profile, account.created_at AS account_created_at,
@@ -157,7 +157,11 @@ export default async function LoopsPage({ searchParams }: PageProps) {
       WHERE loop.organization_id = ${user.organizationId}
       ORDER BY loop.created_at DESC
     `,
+    getSqlClient()<Array<{ auto_enroll_loop_id: string | null }>>`
+      SELECT auto_enroll_loop_id FROM settings WHERE organization_id = ${user.organizationId}
+    `,
   ]);
+  const autoEnrollLoopId = autoEnrollSetting?.auto_enroll_loop_id ?? null;
   const mode = first(query.modo) === "limitados" ? "limitados" : "continuos";
   const modeQuery: Record<string, string> = mode === "limitados" ? { modo: mode } : {};
   const href = (extra: Record<string, string> = {}) => {
@@ -184,6 +188,26 @@ export default async function LoopsPage({ searchParams }: PageProps) {
       {/* Atualizar com o editor aberto atrapalharia a edição. */}
       {editing || creating ? null : <AutoRefresh intervalMs={15_000} />}
       <MessageBanner error={first(query.erro)} success={first(query.ok)} />
+
+      {allLoops.length ? (
+        <section className="panel">
+          <form className="inline-form" action={setAutoEnrollLoopAction}>
+            <label className="loop-check">
+              <input type="checkbox" name="enabled" defaultChecked={Boolean(autoEnrollLoopId)} />
+              Matricular novas contas automaticamente no loop:
+            </label>
+            <select name="loopId" defaultValue={autoEnrollLoopId ?? allLoops[0].id} aria-label="Loop para matrícula automática">
+              {allLoops.map((loop) => <option key={loop.id} value={loop.id}>{loop.name}</option>)}
+            </select>
+            <button className="button button-secondary" type="submit">Salvar</button>
+          </form>
+          <p className="form-hint">
+            {autoEnrollLoopId
+              ? "Toda conta nova conectada entra sozinha neste loop. Desmarque para colocar os perfis nos loops manualmente."
+              : "Desativado: você adiciona os perfis aos loops manualmente. Marque para matricular toda conta nova automaticamente."}
+          </p>
+        </section>
+      ) : null}
 
       <nav className="loop-tabs" aria-label="Tipo de loop">
         <Link className={mode === "continuos" ? "is-active" : ""} href="/loops" aria-current={mode === "continuos" ? "page" : undefined}>Contínuos</Link>

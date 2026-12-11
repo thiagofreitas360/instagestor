@@ -1,0 +1,2 @@
+ALTER TABLE "settings" ADD COLUMN "auto_enroll_loop_id" uuid;--> statement-breakpoint
+ALTER TABLE "settings" ADD CONSTRAINT "settings_auto_enroll_loop_id_loops_id_fk" FOREIGN KEY ("auto_enroll_loop_id") REFERENCES "public"."loops"("id") ON DELETE set null ON UPDATE no action;

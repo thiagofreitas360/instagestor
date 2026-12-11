@@ -11,7 +11,8 @@ import { COMMENTS_SCOPE, INSIGHTS_SCOPE } from "@/providers/instagram";
 import { markAccountUnavailableIfCurrent } from "@/jobs/account-availability";
 import { audit } from "./auth";
 import { getMetaAppCredentials } from "./meta-apps";
-import { reschedulePendingLoopJobs } from "./automation";
+import { autoEnrollNewAccount, reschedulePendingLoopJobs } from "./automation";
+import { log } from "@/lib/logger";
 import type { WarmupProfile } from "@/lib/account-warmup";
 import type { ConnectionMode } from "@/lib/account-connection-mode";
 import { accountActivitySnapshot } from "./account-activity";
@@ -440,6 +441,17 @@ export async function connectFromAuthorizationCode(code: string, state: string) 
     `;
     return saved;
   });
+  // Conta nova (não reconexão) entra sozinha no loop de matrícula automática, se configurado. Falha aqui não
+  // derruba a conexão: a conta fica conectada e pode ser colocada no loop manualmente.
+  if (account.inserted) {
+    try {
+      await autoEnrollNewAccount(oauth.organization_id, account.id);
+    } catch (error) {
+      log("warn", "loop", "auto_enroll_failed", {
+        organizationId: oauth.organization_id, accountId: account.id, message: (error as Error).message,
+      });
+    }
+  }
   return account.id;
 }
 

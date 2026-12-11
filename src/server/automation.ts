@@ -709,6 +709,66 @@ async function scheduleLoopAccounts(organizationId: string, loopId: string, acco
   return { scheduledCount, failedAccountIds };
 }
 
+/** Define (ou limpa, com null) o loop em que toda conta nova entra sozinha ao conectar. */
+export async function setAutoEnrollLoop(organizationId: string, loopId: string | null, actorUserId: string) {
+  if (loopId) {
+    const [loop] = await getSqlClient()<Array<{ id: string }>>`
+      SELECT id FROM loops WHERE organization_id = ${organizationId} AND id = ${loopId}
+    `;
+    if (!loop) throw new Error("Loop não encontrado");
+  }
+  await getSqlClient()`
+    INSERT INTO settings (organization_id, auto_enroll_loop_id) VALUES (${organizationId}, ${loopId}::uuid)
+    ON CONFLICT (organization_id) DO UPDATE SET auto_enroll_loop_id = EXCLUDED.auto_enroll_loop_id, updated_at = now()
+  `;
+  await getSqlClient()`
+    INSERT INTO audit_logs (organization_id, actor_user_id, event_type, entity_type, entity_id, metadata_json)
+    VALUES (${organizationId}, ${actorUserId}, ${loopId ? "LOOP_AUTO_ENROLL_SET" : "LOOP_AUTO_ENROLL_CLEARED"},
+      'loop', ${loopId}, ${JSON.stringify({ loopId })}::jsonb)
+  `;
+}
+
+/**
+ * Conta recém-conectada entra sozinha no loop de matrícula automática (se configurado), igual a adicioná-la
+ * manualmente: cria a matrícula, o estado e o alvo da campanha, e agenda o 1º post. Não mexe em conta que já
+ * está em algum loop (unique por conta). Retorna o loopId em que entrou, ou null. O FOR UPDATE no loop serializa
+ * contas simultâneas e protege a posição única de campaign_targets.
+ */
+export async function autoEnrollNewAccount(organizationId: string, accountId: string) {
+  const loopId = await getSqlClient().begin(async (sql) => {
+    const [setting] = await sql<Array<{ auto_enroll_loop_id: string | null }>>`
+      SELECT auto_enroll_loop_id FROM settings WHERE organization_id = ${organizationId}
+    `;
+    const targetLoopId = setting?.auto_enroll_loop_id;
+    if (!targetLoopId) return null;
+    const [loop] = await sql<Array<{ campaign_id: string }>>`
+      SELECT campaign_id FROM loops WHERE organization_id = ${organizationId} AND id = ${targetLoopId} FOR UPDATE
+    `;
+    if (!loop) return null;
+    const [already] = await sql<Array<{ loop_id: string }>>`
+      SELECT loop_id FROM loop_accounts WHERE organization_id = ${organizationId} AND instagram_account_id = ${accountId}
+    `;
+    if (already) return null;
+    await sql`INSERT INTO loop_accounts (organization_id, loop_id, instagram_account_id)
+      VALUES (${organizationId}, ${targetLoopId}, ${accountId})`;
+    await sql`INSERT INTO loop_account_state (organization_id, loop_id, instagram_account_id)
+      VALUES (${organizationId}, ${targetLoopId}, ${accountId})
+      ON CONFLICT (loop_id, instagram_account_id) DO UPDATE SET
+        used_media_ids = '{}', videos_since_image = 0, finished = false, updated_at = now()`;
+    await sql`INSERT INTO campaign_targets (organization_id, campaign_id, instagram_account_id, position)
+      VALUES (${organizationId}, ${loop.campaign_id}, ${accountId},
+        coalesce((SELECT max(position) + 1 FROM campaign_targets
+          WHERE organization_id = ${organizationId} AND campaign_id = ${loop.campaign_id}), 0))`;
+    await sql`
+      INSERT INTO audit_logs (organization_id, event_type, entity_type, entity_id, metadata_json)
+      VALUES (${organizationId}, 'LOOP_ACCOUNT_AUTO_ENROLLED', 'loop', ${targetLoopId}, ${JSON.stringify({ accountId })}::jsonb)
+    `;
+    return targetLoopId;
+  });
+  if (loopId) await scheduleLoopAccounts(organizationId, loopId, [accountId]);
+  return loopId;
+}
+
 export async function reconcileActiveLoops() {
   const rows = await getSqlClient()<Array<{ organization_id: string; loop_id: string; instagram_account_id: string }>>`
     SELECT state.organization_id, state.loop_id, state.instagram_account_id

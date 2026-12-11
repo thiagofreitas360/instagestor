@@ -10,7 +10,7 @@ import { banAccount, createFakeAccounts, disconnectAccount, hideDisconnectedAcco
 import { createCampaign, createGroup, deleteGroup, replaceGroupMembers, resolveTargetIds, setAccountGroup, updateGroup } from "@/server/campaigns";
 import { deleteMetaApp, saveMetaApp } from "@/server/meta-apps";
 import { finishHighlightCheck, requestHighlightCheck } from "@/server/highlight-checker";
-import { createLoop, createSchedule, deleteLoop, deleteSchedule, setLoopStatus, updateLoop, updateSchedule } from "@/server/automation";
+import { createLoop, createSchedule, deleteLoop, deleteSchedule, setAutoEnrollLoop, setLoopStatus, updateLoop, updateSchedule } from "@/server/automation";
 import {
   createMediaFolder,
   deleteMedia,
@@ -711,6 +711,22 @@ export async function deleteLoopAction(formData: FormData) {
     await deleteLoop(id.parse(formData.get("loopId")), user.id, user.organizationId);
     revalidatePath("/loops");
   } catch (error) {
+    back("/loops", error);
+  }
+}
+
+export async function setAutoEnrollLoopAction(formData: FormData) {
+  const user = await requireAdmin("loops");
+  try {
+    const enabled = formData.get("enabled") === "on";
+    const rawLoopId = formData.get("loopId");
+    if (enabled && !rawLoopId) throw new Error("Escolha um loop para a matrícula automática");
+    const loopId = enabled ? id.parse(rawLoopId) : null;
+    await setAutoEnrollLoop(user.organizationId, loopId, user.id);
+    revalidatePath("/loops");
+    redirect(`/loops?ok=${loopId ? "Matrícula automática ativada" : "Matrícula automática desativada"}`);
+  } catch (error) {
+    if (error && typeof error === "object" && "digest" in error) throw error;
     back("/loops", error);
   }
 }

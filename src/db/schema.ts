@@ -918,6 +918,8 @@ export const settings = pgTable(
     defaultWarmupProfile: text("default_warmup_profile").$type<"EXPRESS" | "FAST" | "BALANCED" | "CONSERVATIVE">(),
     // Meta de faturamento do dashboard (em centavos); NULL = sem meta exibida.
     revenueGoalCents: integer("revenue_goal_cents"),
+    // Loop em que toda conta nova entra sozinha ao conectar; NULL = matrícula manual. Apagar o loop limpa aqui.
+    autoEnrollLoopId: uuid("auto_enroll_loop_id").references(() => loops.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
