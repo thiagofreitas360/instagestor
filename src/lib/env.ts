@@ -29,6 +29,10 @@ const schema = z
     INSTAGRAM_APP_ID: z.string().optional(),
     INSTAGRAM_APP_SECRET: z.string().optional(),
     INSTAGRAM_REDIRECT_URI: z.url().optional(),
+    // Ligado (instagestor, app oficial aprovado): conta nova conecta direto no app oficial (INSTAGRAM_APP_ID),
+    // sem seletor de Meta App; a reconexão resolve o app pela própria conta. Desligado (redegestor): seletor
+    // de apps testadores. Os apps testadores seguem cadastrados nos dois casos para manter as contas já conectadas.
+    INSTAGRAM_DIRECT_CONNECT: booleanString,
     STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
     LOCAL_STORAGE_PATH: z.string().default("uploads"),
     S3_ENDPOINT: z.url().optional(),

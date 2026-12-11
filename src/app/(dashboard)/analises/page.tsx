@@ -133,6 +133,8 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
     listMetaApps(user.organizationId),
   ]);
 
+  // instagestor: conectar/reconectar vai direto ao app oficial aprovado, sem seletor de Meta App.
+  const directConnect = process.env.INSTAGRAM_DIRECT_CONNECT === "true";
   const requestedAccount = accountId ? accounts.find((account) => account.id === accountId) : undefined;
   const selectedGroup = groups.find((group) => group.id === groupId);
   const selectedLoop = loops.find((loop) => loop.id === loopId);
@@ -231,7 +233,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
           <ul className="tag-list">
             {data.missingScope.map((account) => <li key={account.id}>@{account.username}</li>)}
           </ul>
-          <InstagramConnectButton apps={apps} className="button button-secondary">Reconectar via Meta</InstagramConnectButton>
+          <InstagramConnectButton apps={apps} directConnect={directConnect} className="button button-secondary">Reconectar via Meta</InstagramConnectButton>
         </Panel>
       ) : null}
       {data.syncErrors.length ? (
@@ -266,7 +268,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
         <EmptyState
           title="Nenhuma conta com análises"
           description="Conecte (ou reconecte) contas concedendo a permissão de insights. O worker sincroniza automaticamente em até 1 minuto."
-          action={<InstagramConnectButton apps={apps} className="button button-secondary">Conectar Instagram</InstagramConnectButton>}
+          action={<InstagramConnectButton apps={apps} directConnect={directConnect} className="button button-secondary">Conectar Instagram</InstagramConnectButton>}
         />
       ) : (
         <>

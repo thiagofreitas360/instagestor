@@ -4,7 +4,7 @@ import { oauthFallbackUrl } from "@/lib/oauth-result";
 import { log } from "@/lib/logger";
 import { requireAdminApi } from "@/server/auth";
 import { createOauthState } from "@/server/accounts";
-import { getMetaAppCredentials } from "@/server/meta-apps";
+import { findAccountMetaAppId, getMetaAppCredentials } from "@/server/meta-apps";
 import { MetaInstagramProvider } from "@/providers";
 
 export async function GET(request: Request) {
@@ -19,12 +19,17 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const account = query.get("account");
   const targetAccountId = account ? z.uuid().safeParse(account).data : undefined;
+  const directConnect = getEnv().INSTAGRAM_DIRECT_CONNECT;
   const app = query.get("app");
-  const metaAppId = app ? z.uuid().safeParse(app).data : undefined;
+  const requestedMetaAppId = app ? z.uuid().safeParse(app).data : undefined;
   try {
     if (account && !targetAccountId) throw new Error("Conta para reconexão inválida");
-    if (app && !metaAppId) throw new Error("Meta App inválido");
-    // Sem app escolhido, vale o app central de INSTAGRAM_APP_ID.
+    if (!directConnect && app && !requestedMetaAppId) throw new Error("Meta App inválido");
+    // directConnect (instagestor): conta nova = app oficial (INSTAGRAM_APP_ID); reconexão = app pelo qual a conta
+    // entrou, resolvido no servidor. Sem directConnect (redegestor): usa o app do seletor; sem escolha, o app central.
+    const metaAppId = directConnect
+      ? (targetAccountId ? await findAccountMetaAppId(user.organizationId, targetAccountId) : undefined)
+      : requestedMetaAppId;
     const appId = metaAppId ? (await getMetaAppCredentials(user.organizationId, metaAppId)).appId : undefined;
     const state = await createOauthState(user.organizationId, user.id, targetAccountId, metaAppId);
     log("info", "oauth", "oauth_started", {

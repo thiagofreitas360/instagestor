@@ -118,6 +118,8 @@ export default async function AccountsPage({ searchParams }: PageProps) {
   const highlightPercent = highlight?.run_total ? Math.min(100, Math.round((highlight.done / highlight.run_total) * 100)) : 0;
   const fakeMode = process.env.INSTAGRAM_PROVIDER === "fake"
     && (process.env.NODE_ENV !== "production" || process.env.ALLOW_FAKE_PROVIDER_IN_PRODUCTION === "true");
+  // instagestor: conectar vai direto ao app oficial aprovado, sem seletor de Meta App.
+  const directConnect = process.env.INSTAGRAM_DIRECT_CONNECT === "true";
   const connected = accounts.filter((account) => ["CONNECTED", "TOKEN_EXPIRING"].includes(account.status)).length;
   const needsAttention = accounts.filter((account) => ["REAUTH_REQUIRED", "ERROR"].includes(account.status)).length;
   const hideableCount = accounts.filter(hideable).length;
@@ -287,7 +289,7 @@ export default async function AccountsPage({ searchParams }: PageProps) {
         </td>
         <td data-label="Ação" className="table-action-column">
           <div className="table-actions">
-            {account.status === "REAUTH_REQUIRED" ? <InstagramConnectButton accountId={account.id} apps={apps} className="button button-small button-primary">Reconectar</InstagramConnectButton> : null}
+            {account.status === "REAUTH_REQUIRED" ? <InstagramConnectButton accountId={account.id} apps={apps} directConnect={directConnect} className="button button-small button-primary">Reconectar</InstagramConnectButton> : null}
             <Link className="button button-small button-secondary" href={`/contas/${account.id}`}>Detalhes</Link>
             {!(["DISCONNECTED", "DISABLED", "BANNED"].includes(account.status)) ? (
               <form action={disconnectAccountAction}>
@@ -335,7 +337,7 @@ export default async function AccountsPage({ searchParams }: PageProps) {
               Limpar desconectadas
             </button>
           )}
-          <InstagramConnectButton apps={apps} className="button button-primary button-hero">{instagramIcon}Conectar Instagram</InstagramConnectButton>
+          <InstagramConnectButton apps={apps} directConnect={directConnect} className="button button-primary button-hero">{instagramIcon}Conectar Instagram</InstagramConnectButton>
         </div>
       </header>
       <MessageBanner error={first(params.erro)} success={first(params.ok)} />
@@ -620,7 +622,7 @@ export default async function AccountsPage({ searchParams }: PageProps) {
               description={accounts.length ? "Escolha outro filtro para ver as demais contas." : "Conecte uma conta profissional do Instagram para começar a publicar."}
               href={accounts.length ? "/contas" : undefined}
               actionLabel={accounts.length ? "Mostrar todas" : undefined}
-              action={<InstagramConnectButton apps={apps} className="button button-secondary">Conectar Instagram</InstagramConnectButton>}
+              action={<InstagramConnectButton apps={apps} directConnect={directConnect} className="button button-secondary">Conectar Instagram</InstagramConnectButton>}
             />
           )}
         </div>

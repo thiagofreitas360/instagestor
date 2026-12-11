@@ -11,22 +11,27 @@ function oauthStartUrl(accountId?: string, app?: string) {
 
 /**
  * OAuth na própria aba: o callback volta para /contas com o resultado.
- * Sem apps do cliente usa o app central; com um, vai direto; com dois ou mais, pergunta qual.
+ * Com directConnect (instagestor, app oficial aprovado): conta nova vai sempre ao app oficial e a reconexão fica no
+ * app pelo qual a conta entrou, decidido no servidor — sem seletor. Sem directConnect (redegestor): sem apps do
+ * cliente usa o app central; com um, vai direto; com dois ou mais, pergunta qual.
  */
 export function InstagramConnectButton({
   accountId,
   apps = [],
+  directConnect = false,
   className = "button button-primary",
   children,
 }: {
   accountId?: string;
   apps?: MetaAppOption[];
+  directConnect?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
+  if (directConnect) return <a className={className} href={oauthStartUrl(accountId)}>{children}</a>;
   if (apps.length < 2) return <a className={className} href={oauthStartUrl(accountId, apps[0]?.id)}>{children}</a>;
 
   return (

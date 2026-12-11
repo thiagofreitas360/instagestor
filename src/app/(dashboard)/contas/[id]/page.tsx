@@ -149,7 +149,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         actions={
           <>
             {mustReconnect ? (
-              <InstagramConnectButton accountId={account.id} apps={apps}>Reconectar via Meta</InstagramConnectButton>
+              <InstagramConnectButton accountId={account.id} apps={apps} directConnect={process.env.INSTAGRAM_DIRECT_CONNECT === "true"}>Reconectar via Meta</InstagramConnectButton>
             ) : (
               <form action={verifyAccountAction}>
                 <input type="hidden" name="accountId" value={account.id} />
