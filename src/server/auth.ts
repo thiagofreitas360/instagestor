@@ -5,6 +5,12 @@ import { redirect } from "next/navigation";
 import { getSqlClient } from "@/db/client";
 import { sha256, sign, verifySignature } from "@/lib/crypto";
 import { getEnv } from "@/lib/env";
+import { canAccess, firstAllowedHref, TABS, type Tab } from "@/lib/tabs";
+
+/** Funcionário sem nenhuma aba que ainda exista no código fica sem acesso (em vez de preso numa tela de erro). */
+function hasNoTab(user: Pick<AdminUser, "allowedTabs">) {
+  return !canAccess(user.allowedTabs, TABS.map(({ key }) => key));
+}
 
 const SESSION_COOKIE = "instagestor_session";
 const SESSION_SECONDS = 12 * 60 * 60;
@@ -23,6 +29,8 @@ export type AdminUser = {
   organizationId: string;
   organizationName: string;
   organizationRole: "OWNER" | "ADMIN" | "MEMBER";
+  /** null = acesso total (OWNER/ADMIN); funcionário (MEMBER) só acessa estas abas. */
+  allowedTabs: string[] | null;
   isPlatformAdmin: boolean;
   mustChangePassword: boolean;
   sessionVersion: number;
@@ -103,7 +111,8 @@ export async function currentUser(): Promise<AdminUser | null> {
       users.must_change_password AS "mustChangePassword",
       users.session_version AS "sessionVersion",
       organization.id AS "organizationId", organization.name AS "organizationName",
-      membership.role AS "organizationRole"
+      membership.role AS "organizationRole",
+      CASE WHEN membership.role = 'MEMBER' THEN coalesce(membership.allowed_tabs, '{}') END AS "allowedTabs"
     FROM users
     JOIN organization_members membership ON membership.user_id = users.id
     JOIN organizations organization ON organization.id = membership.organization_id
@@ -112,20 +121,35 @@ export async function currentUser(): Promise<AdminUser | null> {
       AND organization.id = ${session.organizationId} AND organization.status = 'ACTIVE'
     LIMIT 1
   `;
-  return user ?? null;
+  return user && !hasNoTab(user) ? user : null;
 }
 
-export async function requireAdmin() {
+export async function requireLoggedIn() {
   const user = await currentUser();
   if (!user) redirect("/login");
   if (user.mustChangePassword) redirect("/alterar-senha");
   return user;
 }
 
-export async function requireAdminApi() {
+/** Exige login e acesso a pelo menos uma das abas; sem acesso, volta para a primeira aba liberada. */
+export async function requireAdmin(tab: Tab | Tab[]) {
+  const user = await requireLoggedIn();
+  if (!canAccess(user.allowedTabs, tab)) redirect(firstAllowedHref(user.allowedTabs));
+  return user;
+}
+
+/** Só dono/admin do cliente (gerencia funcionários). */
+export async function requireOrgManager() {
+  const user = await requireLoggedIn();
+  if (user.organizationRole === "MEMBER") redirect(firstAllowedHref(user.allowedTabs));
+  return user;
+}
+
+export async function requireAdminApi(tab: Tab | Tab[]) {
   const user = await currentUser();
   if (!user) throw new Response("Não autorizado", { status: 401 });
   if (user.mustChangePassword) throw new Response("Troca de senha obrigatória", { status: 403 });
+  if (!canAccess(user.allowedTabs, tab)) throw new Response("Sem acesso a esta aba", { status: 403 });
   return user;
 }
 
@@ -227,7 +251,8 @@ export async function authenticate(email: string, password: string, clientAddres
       users.must_change_password AS "mustChangePassword",
       users.session_version AS "sessionVersion",
       organization.id AS "organizationId", organization.name AS "organizationName",
-      membership.role AS "organizationRole"
+      membership.role AS "organizationRole",
+      CASE WHEN membership.role = 'MEMBER' THEN coalesce(membership.allowed_tabs, '{}') END AS "allowedTabs"
     FROM users
     JOIN organization_members membership ON membership.user_id = users.id
     JOIN organizations organization ON organization.id = membership.organization_id
@@ -237,7 +262,7 @@ export async function authenticate(email: string, password: string, clientAddres
   `;
 
   const valid = await argon2.verify(user?.password_hash ?? await getDummyPasswordHash(), password);
-  if (!user || !valid) return null;
+  if (!user || !valid || hasNoTab(user)) return null;
 
   await getSqlClient().begin(async (sql) => {
     await sql`
@@ -256,6 +281,7 @@ export async function authenticate(email: string, password: string, clientAddres
     organizationId: user.organizationId,
     organizationName: user.organizationName,
     organizationRole: user.organizationRole,
+    allowedTabs: user.allowedTabs,
     isPlatformAdmin: user.isPlatformAdmin,
     mustChangePassword: user.mustChangePassword,
     sessionVersion: user.sessionVersion,

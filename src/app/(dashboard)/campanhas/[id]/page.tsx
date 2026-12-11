@@ -86,7 +86,7 @@ function localInputValue(timezone: string) {
 }
 
 export default async function CampaignDetailPage({ params, searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("campanhas");
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const sql = getSqlClient();
   const [[campaign], media, accounts, groups, targets, jobs, [stats], [setting]] = await Promise.all([

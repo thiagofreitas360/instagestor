@@ -1,16 +1,19 @@
 import Link from "next/link";
-import { createFakeAccountsAction, disconnectAccountAction, hideDisconnectedAccountsAction, verifyConnectedAccountsAction } from "@/app/actions";
+import { cancelHighlightCheckAction, createFakeAccountsAction, disconnectAccountAction, hideDisconnectedAccountsAction, requestHighlightCheckAction, setAccountsConnectionModeAction, verifyConnectedAccountsAction } from "@/app/actions";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { highlightCheckStatus } from "@/server/highlight-checker";
 import { getSqlClient } from "@/db/client";
-import { EmptyState, formatDate, MessageBanner, Panel, StatusBadge, initials } from "@/components/ui";
+import { EmptyState, formatDate, MessageBanner, MetricCard, Panel, StatusBadge, initials } from "@/components/ui";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { AccountGroupSelect } from "@/components/account-group-select";
 import { InstagramConnectButton } from "@/components/instagram-connect-button";
+import { listMetaApps } from "@/server/meta-apps";
 import { AccountBulkSelection } from "@/components/account-bulk-selection";
 import { AccountWarmupBadge } from "@/components/account-warmup-badge";
 import { AccountActivity } from "@/components/account-activity";
 import { accountActivity, ACTIVITY_PERIODS, activityPeriodRange, customPeriodRange, inDateRange, type AccountActivityDates, type ActivityPeriod } from "@/lib/account-activity";
 import { accountWarmup, WARMUP_PROFILES, type WarmupProfile } from "@/lib/account-warmup";
-import { type ConnectionMode } from "@/lib/account-connection-mode";
+import { CONNECTION_MODES, connectionModeLabel, reconnectStatsByMode, type ConnectionMode } from "@/lib/account-connection-mode";
 import { requireAdmin } from "@/server/auth";
 
 type AccountRow = AccountActivityDates & {
@@ -35,6 +38,9 @@ type AccountRow = AccountActivityDates & {
   group_ids: string[];
   meta_app_name: string | null;
   has_loop: boolean;
+  highlight_count: number | null;
+  highlight_checked_at: Date | null;
+  highlight_check_error: string | null;
   hidden_at: Date | null;
   groups: GroupRow[] | string;
 };
@@ -61,10 +67,10 @@ function first(value?: string | string[]) {
 }
 
 export default async function AccountsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const params = await searchParams;
   const sql = getSqlClient();
-  const [allAccounts, groups, [setting]] = await Promise.all([
+  const [allAccounts, groups, [setting], highlight, apps] = await Promise.all([
     sql<AccountRow[]>`
       SELECT account.id, account.username, account.display_name, account.profile_picture_url, account.account_type, account.status,
         account.token_expires_at, account.is_new_account, account.warmup_profile, account.connection_mode, account.created_at,
@@ -74,7 +80,7 @@ export default async function AccountsPage({ searchParams }: PageProps) {
         EXISTS (SELECT 1 FROM loop_accounts linked WHERE linked.organization_id = account.organization_id
           AND linked.instagram_account_id = account.id) AS has_loop,
         account.last_error_at, account.last_error_message,
-        account.hidden_at,
+        account.highlight_count, account.highlight_checked_at, account.highlight_check_error, account.hidden_at,
         account.publishing_limit_usage, account.publishing_limit_total,
         coalesce(array_agg(DISTINCT group_row.name ORDER BY group_row.name)
           FILTER (WHERE group_row.name IS NOT NULL), '{}') AS group_names,
@@ -103,10 +109,13 @@ export default async function AccountsPage({ searchParams }: PageProps) {
     sql<Array<{ default_timezone: string }>>`
       SELECT coalesce((SELECT default_timezone FROM settings WHERE organization_id = ${user.organizationId}), 'America/Sao_Paulo') AS default_timezone
     `,
+    highlightCheckStatus(user.organizationId),
+    listMetaApps(user.organizationId),
   ]);
   // Ocultadas pelo botão somem da página, mas continuam na estatística de reconexões.
   const hideable = (account: AccountRow) => ["REAUTH_REQUIRED", "DISCONNECTED"].includes(account.status);
   const accounts = allAccounts.filter((account) => !(hideable(account) && account.hidden_at));
+  const highlightPercent = highlight?.run_total ? Math.min(100, Math.round((highlight.done / highlight.run_total) * 100)) : 0;
   const fakeMode = process.env.INSTAGRAM_PROVIDER === "fake"
     && (process.env.NODE_ENV !== "production" || process.env.ALLOW_FAKE_PROVIDER_IN_PRODUCTION === "true");
   const connected = accounts.filter((account) => ["CONNECTED", "TOKEN_EXPIRING"].includes(account.status)).length;
@@ -132,11 +141,25 @@ export default async function AccountsPage({ searchParams }: PageProps) {
   const selectedType = requestedType === "novas" || requestedType === "antigas" ? requestedType : "todas";
   const requestedProfile = first(params.perfil);
   const selectedProfile = requestedProfile && (Object.hasOwn(WARMUP_PROFILES, requestedProfile) || requestedProfile === "OFF") ? requestedProfile : "";
+  const requestedMode = first(params.conexao);
+  const selectedMode = requestedMode && (Object.hasOwn(CONNECTION_MODES, requestedMode) || requestedMode === "NAO_INFORMADA") ? requestedMode : "";
+  // Estatística de reconexões: coorte pela data em que a conta começou a funcionar, igual ao filtro "Conectadas em".
+  const requestedStatsPeriod = first(params.conectadas_em);
+  const statsPeriod = requestedStatsPeriod && (Object.hasOwn(ACTIVITY_PERIODS, requestedStatsPeriod) || requestedStatsPeriod === "personalizado")
+    ? requestedStatsPeriod as ActivityPeriod | "personalizado" : undefined;
+  const statsFrom = statsPeriod === "personalizado" ? (first(params.conectadas_de) ?? "") : "";
+  const statsTo = statsPeriod === "personalizado" ? (first(params.conectadas_ate) ?? "") : "";
+  const reconnectStats = reconnectStatsByMode(allAccounts, statsPeriod === "personalizado" ? customPeriodRange(statsFrom, statsTo, setting.default_timezone)
+    : statsPeriod ? activityPeriodRange(statsPeriod, setting.default_timezone) : undefined);
+  // Conta recém-conectada pelo OAuth ainda sem tipo: pergunta manual ou automática.
+  const justConnectedId = first(params.conectada);
+  const justConnected = justConnectedId ? accounts.find((account) => account.id === justConnectedId && !account.connection_mode) : undefined;
   const isNew = (account: AccountRow) => Boolean(accountWarmup(account.warmup_profile, account.created_at)?.active
     || (!account.warmup_profile && account.is_new_account));
   const matchingAccounts = accounts.filter((account) => {
     if (unlinked && account.has_loop) return false;
     if (selectedProfile && (account.warmup_profile ?? "OFF") !== selectedProfile) return false;
+    if (selectedMode && (account.connection_mode ?? "NAO_INFORMADA") !== selectedMode) return false;
     if (selectedNiche && !account.group_ids.includes(selectedNiche)) return false;
     if (normalizedSearch && !account.username.toLocaleLowerCase("pt-BR").includes(normalizedSearch)
       && !account.display_name?.toLocaleLowerCase("pt-BR").includes(normalizedSearch)) return false;
@@ -146,6 +169,7 @@ export default async function AccountsPage({ searchParams }: PageProps) {
     if (selectedFilter === "expirando") return account.status === "TOKEN_EXPIRING";
     if (selectedFilter === "reconectar") return account.status === "REAUTH_REQUIRED";
     if (selectedFilter === "banidas") return account.status === "BANNED";
+    if (selectedFilter === "sem_destaque") return account.highlight_count === 0;
     return true;
   });
   const newCount = matchingAccounts.filter(isNew).length;
@@ -155,6 +179,9 @@ export default async function AccountsPage({ searchParams }: PageProps) {
     ...(unlinked ? { vinculo: "nao_vinculadas" } : {}),
     ...(selectedType !== "todas" ? { tipo: selectedType } : {}),
     ...(selectedProfile ? { perfil: selectedProfile } : {}),
+    ...(selectedMode ? { conexao: selectedMode } : {}),
+    ...(statsPeriod ? { conectadas_em: statsPeriod } : {}),
+    ...(statsFrom ? { conectadas_de: statsFrom } : {}), ...(statsTo ? { conectadas_ate: statsTo } : {}),
     ...(selectedPeriod ? { periodo: selectedPeriod } : {}),
     ...(customFrom ? { de: customFrom } : {}), ...(customTo ? { ate: customTo } : {}),
     ...(selectedNiche ? { nicho: selectedNiche } : {}), ...(search ? { busca: search } : {}),
@@ -206,10 +233,11 @@ export default async function AccountsPage({ searchParams }: PageProps) {
             <span>
               <strong>{account.display_name ?? `@${account.username}`}</strong>
               <AccountWarmupBadge profile={account.warmup_profile} />
-              {warmup?.active ? <small>Ritmo inicial · dia {warmup.day}</small> : account.warmup_profile ? <small>Ritmo inicial concluído</small> : null}
-              {!account.warmup_profile && account.is_new_account ? <span className="new-account-badge">Conta recente</span> : null}
+              {warmup?.active ? <small>Em aquecimento · dia {warmup.day}</small> : account.warmup_profile ? <small>Aquecimento concluído</small> : null}
+              {!account.warmup_profile && account.is_new_account ? <span className="new-account-badge">Nova · intervalo 2×</span> : null}
               <small>
                 @{account.username}{account.account_type ? ` · ${account.account_type}` : ""}
+                {account.connection_mode ? ` · ${CONNECTION_MODES[account.connection_mode]}` : ""}
                 {account.meta_app_name ? ` · via ${account.meta_app_name}` : ""}
               </small>
             </span>
@@ -218,6 +246,13 @@ export default async function AccountsPage({ searchParams }: PageProps) {
         <td data-label="Status" className="cell-wrap">
           <StatusBadge status={account.status} />
           {account.token_expires_at ? <small>Token até {formatDate(account.token_expires_at, { dateOnly: true })}</small> : null}
+          {account.highlight_check_error ? (
+            <small className="muted" title={account.highlight_check_error}>Destaque: não deu para conferir</small>
+          ) : account.highlight_count === 0 ? (
+            <span className="highlight-missing-badge" title={`Conferido em ${formatDate(account.highlight_checked_at)}`}>Sem destaque</span>
+          ) : account.highlight_count ? (
+            <small>{account.highlight_count} destaque(s) · {formatDate(account.highlight_checked_at, { dateOnly: true })}</small>
+          ) : null}
           {account.last_error_message ? (
             <small className="error-copy account-last-error" title={account.last_error_message}>
               Último erro: {account.last_error_message}
@@ -252,7 +287,7 @@ export default async function AccountsPage({ searchParams }: PageProps) {
         </td>
         <td data-label="Ação" className="table-action-column">
           <div className="table-actions">
-            {account.status === "REAUTH_REQUIRED" ? <InstagramConnectButton accountId={account.id} className="button button-small button-primary">Reconectar</InstagramConnectButton> : null}
+            {account.status === "REAUTH_REQUIRED" ? <InstagramConnectButton accountId={account.id} apps={apps} className="button button-small button-primary">Reconectar</InstagramConnectButton> : null}
             <Link className="button button-small button-secondary" href={`/contas/${account.id}`}>Detalhes</Link>
             {!(["DISCONNECTED", "DISABLED", "BANNED"].includes(account.status)) ? (
               <form action={disconnectAccountAction}>
@@ -282,6 +317,11 @@ export default async function AccountsPage({ searchParams }: PageProps) {
           <form action={verifyConnectedAccountsAction}>
             <button className="button button-secondary" type="submit">Verificar conexões</button>
           </form>
+          {highlight?.running ? null : (
+            <form action={requestHighlightCheckAction}>
+              <button className="button button-secondary" type="submit">Conferir destaques</button>
+            </form>
+          )}
           {hideableCount ? (
             <form action={hideDisconnectedAccountsAction}>
               <span title={`Tirar da lista as ${hideableCount} conta(s) pedindo reconexão ou desconectadas`}>
@@ -295,10 +335,50 @@ export default async function AccountsPage({ searchParams }: PageProps) {
               Limpar desconectadas
             </button>
           )}
-          <InstagramConnectButton className="button button-primary button-hero">{instagramIcon}Conectar Instagram</InstagramConnectButton>
+          <InstagramConnectButton apps={apps} className="button button-primary button-hero">{instagramIcon}Conectar Instagram</InstagramConnectButton>
         </div>
       </header>
       <MessageBanner error={first(params.erro)} success={first(params.ok)} />
+      {highlight?.running ? (
+        <Panel title="Conferindo destaques" description="O conferidor no seu PC abre o perfil de cada conta conectada, um por vez.">
+          <div className="form-stack">
+            <AutoRefresh intervalMs={5_000} />
+            <div className="quota-cell highlight-check-progress">
+              <span><strong>{highlight.done} de {highlight.run_total}</strong> contas conferidas{highlight.missing ? ` · ${highlight.missing} sem destaque` : ""}{highlight.failed ? ` · ${highlight.failed} não deu para conferir` : ""}</span>
+              <div className="progress-track" aria-label={`${highlightPercent}% das contas conferidas`}>
+                <div className="progress-value" style={{ width: `${highlightPercent}%` }} />
+              </div>
+            </div>
+            {!highlight.online ? <p className="error-copy">Conferidor desligado. Abra o programa no seu PC: ele começa, ou continua de onde parou.</p>
+              : !highlight.done ? <p className="muted">Aguardando o conferidor começar (até 30 segundos)…</p> : null}
+            <form action={cancelHighlightCheckAction}>
+              <button className="button button-small button-secondary" type="submit">Cancelar conferência</button>
+            </form>
+          </div>
+        </Panel>
+      ) : highlight?.run_finished_at ? (
+        <Panel
+          title="Última conferência de destaques"
+          description={`${formatDate(highlight.run_finished_at)} · ${highlight.done} de ${highlight.run_total} contas conferidas`}
+          action={highlight.missing ? <Link className="button button-small button-secondary" href="/contas?filtro=sem_destaque">Ver contas sem destaque</Link> : undefined}
+        >
+          <p>
+            <strong className={highlight.missing ? "danger-count" : undefined}>{highlight.missing} sem destaque</strong>
+            {highlight.failed ? <span className="muted"> · {highlight.failed} não deu para conferir</span> : null}
+          </p>
+          {highlight.run_error ? <p className="error-copy">{highlight.run_error}</p> : null}
+        </Panel>
+      ) : null}
+      {justConnected ? (
+        <Panel title={`Como @${justConnected.username} foi conectada?`} description="Informe se a conexão foi manual ou automática. Isso separa as contas nos filtros e na estatística de reconexões.">
+          <form className="inline-form" action={setAccountsConnectionModeAction}>
+            <input type="hidden" name="accountIds" value={justConnected.id} />
+            <input type="hidden" name="returnTo" value="/contas" />
+            <button className="button button-primary" type="submit" name="connectionMode" value="MANUAL">Manual</button>
+            <button className="button button-secondary" type="submit" name="connectionMode" value="AUTO">Automática</button>
+          </form>
+        </Panel>
+      ) : null}
 
       <section className="group-summary" aria-label="Contas por grupo">
         <div className="group-stat group-stat-total">
@@ -328,6 +408,9 @@ export default async function AccountsPage({ searchParams }: PageProps) {
 
       <form className="analytics-filters filter-bar" method="get" action="/contas">
         {selectedFilter !== "todas" ? <input type="hidden" name="filtro" value={selectedFilter} /> : null}
+        {statsPeriod ? <input type="hidden" name="conectadas_em" value={statsPeriod} /> : null}
+        {statsFrom ? <input type="hidden" name="conectadas_de" value={statsFrom} /> : null}
+        {statsTo ? <input type="hidden" name="conectadas_ate" value={statsTo} /> : null}
         <label>
           Buscar conta
           <input name="busca" type="search" defaultValue={search} placeholder="@usuario ou nome" />
@@ -380,6 +463,14 @@ export default async function AccountsPage({ searchParams }: PageProps) {
             <option value="OFF">Desativado</option>
           </select>
         </label>
+        <label>
+          Tipo de conexão
+          <select name="conexao" defaultValue={selectedMode}>
+            <option value="">Todas</option>
+            {Object.entries(CONNECTION_MODES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <option value="NAO_INFORMADA">Não informada</option>
+          </select>
+        </label>
         <button className="button button-secondary" type="submit">Aplicar filtros</button>
       </form>
 
@@ -390,7 +481,8 @@ export default async function AccountsPage({ searchParams }: PageProps) {
           ["problema", "Problema"],
           ["expirando", "Expirando"],
           ["reconectar", "Reconectar"],
-          ["banidas", "Suspensas"],
+          ["banidas", "Banidas"],
+          ["sem_destaque", "Sem destaque"],
         ].map(([value, label]) => (
           <Link
             className={`period-chip${selectedFilter === value ? " is-active" : ""}`}
@@ -404,6 +496,51 @@ export default async function AccountsPage({ searchParams }: PageProps) {
           </Link>
         ))}
       </nav>
+      <Panel title="Reconexões por tipo de conexão" description="Contas que começaram a funcionar no período e quantas estão pedindo reconexão agora.">
+        <nav className="page-actions reconnect-stats-periods" aria-label="Período das conexões na estatística">
+          <span className="muted">Conectadas em:</span>
+          {[["", "Qualquer data"], ...Object.entries(ACTIVITY_PERIODS)].map(([value, label]) => {
+            const statsParams = new URLSearchParams(returnParams);
+            statsParams.delete("conectadas_de");
+            statsParams.delete("conectadas_ate");
+            if (value) statsParams.set("conectadas_em", value); else statsParams.delete("conectadas_em");
+            return (
+              <Link
+                className={`button button-small ${(statsPeriod ?? "") === value ? "button-primary" : "button-secondary"}`}
+                href={`/contas${statsParams.size ? `?${statsParams}` : ""}`}
+                key={value}
+              >
+                {label}
+              </Link>
+            );
+          })}
+          {/* Dia único: mesma data em De e Até. */}
+          <form method="get" action="/contas">
+            {[...returnParams].filter(([key]) => !key.startsWith("conectadas_")).map(([key, value]) => (
+              <input key={key} type="hidden" name={key} value={value} />
+            ))}
+            <input type="hidden" name="conectadas_em" value="personalizado" />
+            <input name="conectadas_de" type="date" aria-label="Conectadas de" defaultValue={statsFrom} />
+            <input name="conectadas_ate" type="date" aria-label="Conectadas até" defaultValue={statsTo} />
+            <button className={`button button-small ${statsPeriod === "personalizado" ? "button-primary" : "button-secondary"}`} type="submit">
+              Personalizado
+            </button>
+          </form>
+        </nav>
+        {/* Cards, não tabela: os testes E2E contam `tbody tr` da lista de contas. */}
+        <div className="reconnect-stats">
+          {[...reconnectStats.rows.map((row) => ({ ...row, label: connectionModeLabel(row.mode) })), { ...reconnectStats.total, label: "Total" }].map((row) => (
+            <MetricCard
+              key={row.label}
+              label={row.label}
+              value={row.percent === null ? "—" : `${row.percent}%`}
+              detail={row.connected ? `${row.reauth} de ${row.connected} pedindo reconexão` : "Nenhuma conta conectada no período"}
+              tone={row.label === "Total" ? "brand" : row.percent ? "warning" : "default"}
+            />
+          ))}
+        </div>
+      </Panel>
+
       {fakeMode ? (
         <Panel className="dev-panel" title="Ambiente de desenvolvimento" description="Crie contas simuladas para testar o fluxo completo sem chamar a Meta.">
           <form className="inline-form" action={createFakeAccountsAction}>
@@ -483,7 +620,7 @@ export default async function AccountsPage({ searchParams }: PageProps) {
               description={accounts.length ? "Escolha outro filtro para ver as demais contas." : "Conecte uma conta profissional do Instagram para começar a publicar."}
               href={accounts.length ? "/contas" : undefined}
               actionLabel={accounts.length ? "Mostrar todas" : undefined}
-              action={<InstagramConnectButton className="button button-secondary">Conectar Instagram</InstagramConnectButton>}
+              action={<InstagramConnectButton apps={apps} className="button button-secondary">Conectar Instagram</InstagramConnectButton>}
             />
           )}
         </div>

@@ -17,6 +17,41 @@ async function createAdmin(email: string, password: string) {
   return user.id;
 }
 
+describe("abas liberadas na sessão", () => {
+  it("dá acesso total ao dono e só as abas da lista ao funcionário", async () => {
+    const password = "senha-de-teste-segura";
+    await createAdmin("dono-abas@example.test", password);
+    const [member] = await getSqlClient()<{ id: string }[]>`
+      INSERT INTO users (email, password_hash, role)
+      VALUES ('funcionario-abas@example.test', ${await hashPassword(password)}, 'ADMIN')
+      RETURNING id
+    `;
+    await getSqlClient()`
+      INSERT INTO organization_members (organization_id, user_id, role, allowed_tabs)
+      VALUES (${TEST_ORGANIZATION_ID}, ${member.id}, 'MEMBER', '{midias,fila}')
+    `;
+
+    expect((await authenticate("dono-abas@example.test", password, "192.0.2.40"))!.allowedTabs).toBeNull();
+    expect((await authenticate("funcionario-abas@example.test", password, "192.0.2.41"))!.allowedTabs)
+      .toEqual(["midias", "fila"]);
+  });
+
+  it("trata como sem acesso o funcionário cujas abas não existem mais", async () => {
+    const password = "senha-de-teste-segura";
+    await createOrganization(TEST_ORGANIZATION_ID, "InstaGestor Teste", "instagestor-teste");
+    const [member] = await getSqlClient()<{ id: string }[]>`
+      INSERT INTO users (email, password_hash, role)
+      VALUES ('funcionario-orfao@example.test', ${await hashPassword(password)}, 'ADMIN')
+      RETURNING id
+    `;
+    await getSqlClient()`
+      INSERT INTO organization_members (organization_id, user_id, role, allowed_tabs)
+      VALUES (${TEST_ORGANIZATION_ID}, ${member.id}, 'MEMBER', '{aba-apagada}')
+    `;
+    await expect(authenticate("funcionario-orfao@example.test", password, "192.0.2.42")).resolves.toBeNull();
+  });
+});
+
 describe("login rate limiting", () => {
   it("serializa admissões concorrentes e não permite lockout global por e-mail", async () => {
     const email = "admin-rate-limit@example.test";

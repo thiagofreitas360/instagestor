@@ -21,7 +21,7 @@ type PageProps = { searchParams: Promise<{ erro?: string | string[]; ok?: string
 function first(value?: string | string[]) { return Array.isArray(value) ? value[0] : value; }
 
 export default async function CampaignsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("campanhas");
   const query = await searchParams;
   const campaigns = await getSqlClient()<CampaignRow[]>`
     SELECT campaign.id, campaign.name, campaign.publication_type, campaign.status,

@@ -157,6 +157,14 @@ async function syncAccount(account: ClaimedAccount, now: Date) {
           follows = ${values.follows}, profile_visits = ${values.profileVisits},
           reels_avg_watch_time_ms = ${values.reelsAvgWatchTimeMs}, reels_total_watch_time_ms = ${values.reelsTotalWatchTimeMs},
           story_taps_forward = ${values.storyTapsForward}, story_taps_back = ${values.storyTapsBack}, story_exits = ${values.storyExits},
+          -- Foto única às 24h–30h de post; fora da janela (sync atrasado) fica vazia para não entrar valor inflado.
+          -- Todas as expressões do SET leem os valores antigos, então a condição vale igual para as duas colunas.
+          views_24h = CASE WHEN views_24h IS NULL AND reach_24h IS NULL
+            AND posted_at <= now() - interval '24 hours' AND posted_at > now() - interval '30 hours'
+            THEN ${values.views} ELSE views_24h END,
+          reach_24h = CASE WHEN views_24h IS NULL AND reach_24h IS NULL
+            AND posted_at <= now() - interval '24 hours' AND posted_at > now() - interval '30 hours'
+            THEN ${values.reach} ELSE reach_24h END,
           insights_synced_at = now(), updated_at = now()
         WHERE organization_id = ${account.organization_id} AND id = ${media.id}
       `;

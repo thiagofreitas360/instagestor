@@ -100,7 +100,7 @@ type Search = { periodo?: string; de?: string; ate?: string; grafico?: string; o
 const isDate = (value?: string): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("dashboard");
   const sql = getSqlClient();
   const params = await searchParams;
 

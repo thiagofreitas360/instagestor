@@ -30,7 +30,7 @@ const statusLabels: Record<string, string> = {
   RECONCILIATION_REQUIRED: "Verificação manual",
   ONLINE: "Online",
   OFFLINE: "Offline",
-  BANNED: "Suspensa",
+  BANNED: "Banida",
   ACTIVE: "Ativo",
   SUSPENDED: "Suspenso",
 };

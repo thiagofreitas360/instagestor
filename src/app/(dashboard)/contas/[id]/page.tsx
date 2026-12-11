@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { banAccountAction, disconnectAccountAction, refreshInsightsAction, unbanAccountAction, verifyAccountAction } from "@/app/actions";
+import { banAccountAction, disconnectAccountAction, refreshInsightsAction, setAccountsConnectionModeAction, unbanAccountAction, verifyAccountAction } from "@/app/actions";
 import { getSqlClient } from "@/db/client";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import {
@@ -18,12 +18,13 @@ import {
 import { loadAnalytics, resolvePeriod } from "@/server/analytics";
 import { requireAdmin } from "@/server/auth";
 import { InstagramConnectButton } from "@/components/instagram-connect-button";
+import { listMetaApps } from "@/server/meta-apps";
 import { AccountNewStatusForm, AccountWarmupForm } from "@/components/account-bulk-selection";
 import { AccountWarmupBadge } from "@/components/account-warmup-badge";
 import { accountWarmup, type WarmupProfile } from "@/lib/account-warmup";
 import { AccountActivity } from "@/components/account-activity";
 import { activityDuration, type AccountActivityDates } from "@/lib/account-activity";
-import { type ConnectionMode } from "@/lib/account-connection-mode";
+import { CONNECTION_MODES, type ConnectionMode } from "@/lib/account-connection-mode";
 
 type Account = AccountActivityDates & {
   id: string;
@@ -75,10 +76,10 @@ function first(value?: string | string[]) {
 }
 
 export default async function AccountDetailPage({ params, searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("contas");
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const sql = getSqlClient();
-  const [[account], groups, [stats], jobs, [lastPeriod], [setting]] = await Promise.all([
+  const [[account], groups, [stats], jobs, [lastPeriod], [setting], apps] = await Promise.all([
     sql<Account[]>`
       SELECT id, instagram_user_id, username, display_name, profile_picture_url, account_type, status, is_new_account, warmup_profile,
         connection_mode, token_expires_at, token_last_refreshed_at, token_last_checked_at,
@@ -121,6 +122,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
     sql<Array<{ default_timezone: string }>>`
       SELECT coalesce((SELECT default_timezone FROM settings WHERE organization_id = ${user.organizationId}), 'America/Sao_Paulo') AS default_timezone
     `,
+    listMetaApps(user.organizationId),
   ]);
   if (!account) notFound();
   const warmup = accountWarmup(account.warmup_profile, account.created_at);
@@ -147,7 +149,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         actions={
           <>
             {mustReconnect ? (
-              <InstagramConnectButton accountId={account.id}>Reconectar via Meta</InstagramConnectButton>
+              <InstagramConnectButton accountId={account.id} apps={apps}>Reconectar via Meta</InstagramConnectButton>
             ) : (
               <form action={verifyAccountAction}>
                 <input type="hidden" name="accountId" value={account.id} />
@@ -157,7 +159,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
             {isBanned ? (
               <form action={unbanAccountAction}>
                 <input type="hidden" name="accountId" value={account.id} />
-                <button className="button button-secondary" type="submit">Reativar conta</button>
+                <button className="button button-secondary" type="submit">Desmarcar banimento</button>
               </form>
             ) : null}
             {canVerify ? (
@@ -173,7 +175,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
 
       {isBanned ? (
         <div className="message-banner message-error" role="alert">
-          <strong>Conta marcada como suspensa em {formatDate(account.banned_at)}</strong>
+          <strong>Conta marcada como banida em {formatDate(account.banned_at)}</strong>
           <span>{account.ban_reason}</span>
         </div>
       ) : null}
@@ -188,7 +190,7 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
         <div className="account-hero-main">
           <StatusBadge status={account.status} />
           <AccountWarmupBadge profile={account.warmup_profile} />
-          {!account.warmup_profile && account.is_new_account ? <span className="new-account-badge">Conta recente</span> : null}
+          {!account.warmup_profile && account.is_new_account ? <span className="new-account-badge">Nova · intervalo 2×</span> : null}
           <p>Primeira conexão em {formatDate(account.created_at, { dateOnly: true })}</p>
           <AccountActivity account={account} />
           {["CONNECTED", "TOKEN_EXPIRING"].includes(account.status) && lastPeriod ? (
@@ -207,8 +209,23 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
 
       <Panel title="Ritmo de publicação" description="Novas conexões recebem o perfil Balanceado automaticamente">
         <AccountWarmupForm key={account.warmup_profile ?? "OFF"} accountId={account.id} profile={account.warmup_profile} />
-        {warmup?.active ? <p className="account-warmup-copy">Dia {warmup.day} de {warmup.durationDays} · limite desta etapa: {warmup.dailyLimit} publicações por 24 horas, respeitando o limite menor do loop.</p> : warmup ? <p className="account-warmup-copy">Ritmo inicial concluído · ritmo normal.</p> : null}
+        {warmup?.active ? <p className="account-warmup-copy">Dia {warmup.day} de {warmup.durationDays} · teto da etapa: {warmup.dailyLimit} publicações por 24 horas, respeitando o limite menor do loop.</p> : warmup ? <p className="account-warmup-copy">Aquecimento concluído · ritmo normal.</p> : null}
         {!account.warmup_profile && account.is_new_account ? <AccountNewStatusForm key={String(account.is_new_account)} accountId={account.id} isNewAccount={account.is_new_account} /> : null}
+      </Panel>
+
+      <Panel title="Tipo de conexão" description="Manual ou automática; separa as contas nos filtros e na estatística de reconexões.">
+        <form className="inline-form" action={setAccountsConnectionModeAction}>
+          <input type="hidden" name="accountIds" value={account.id} />
+          <input type="hidden" name="returnTo" value={`/contas/${account.id}`} />
+          <label>
+            Conexão
+            <select name="connectionMode" defaultValue={account.connection_mode ?? ""} required>
+              <option value="" disabled>Não informada</option>
+              {Object.entries(CONNECTION_MODES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <button className="button button-secondary" type="submit">Salvar</button>
+        </form>
       </Panel>
 
       {account.last_error_message ? (
@@ -293,16 +310,16 @@ export default async function AccountDetailPage({ params, searchParams }: PagePr
       </Panel>
 
       {!isBanned ? (
-        <Panel className="danger-zone" title="Marcar como suspensa" description="Use quando a Meta suspendeu ou desativou esta conta. Jobs pendentes serão encerrados e o token descartado.">
+        <Panel className="danger-zone" title="Marcar como banida" description="Use quando a Meta suspendeu ou desativou esta conta. Jobs pendentes serão encerrados e o token descartado.">
           <details className="native-disclosure">
-            <summary>Registrar suspensão</summary>
+            <summary>Registrar banimento</summary>
             <form className="form-stack" action={banAccountAction}>
               <input type="hidden" name="accountId" value={account.id} />
               <label>
                 Motivo
                 <textarea name="reason" minLength={3} maxLength={500} rows={3} required placeholder="Ex.: suspensa após checkpoint de verificação" />
               </label>
-              <button className="button button-danger" type="submit">Confirmar suspensão</button>
+              <button className="button button-danger" type="submit">Confirmar banimento</button>
             </form>
           </details>
         </Panel>

@@ -2,6 +2,7 @@ import { saveSettingsAction } from "@/app/actions";
 import { getSqlClient } from "@/db/client";
 import { DefinitionList, MessageBanner, PageHeader, Panel } from "@/components/ui";
 import { requireAdmin } from "@/server/auth";
+import { highlightCheckStatus } from "@/server/highlight-checker";
 import { WARMUP_PROFILES, type WarmupProfile } from "@/lib/account-warmup";
 
 type Settings = {
@@ -18,9 +19,12 @@ type PageProps = { searchParams: Promise<{ erro?: string | string[]; ok?: string
 function first(value?: string | string[]) { return Array.isArray(value) ? value[0] : value; }
 
 export default async function SettingsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("configuracoes");
   const query = await searchParams;
-  const [stored] = await getSqlClient()<Settings[]>`SELECT * FROM settings WHERE organization_id = ${user.organizationId}`;
+  const [[stored], checker] = await Promise.all([
+    getSqlClient()<Settings[]>`SELECT * FROM settings WHERE organization_id = ${user.organizationId}`,
+    highlightCheckStatus(user.organizationId),
+  ]);
   const settings = stored ?? {
     default_timezone: "America/Sao_Paulo",
     default_delay_mode: "RANDOM" as const,
@@ -85,15 +89,15 @@ export default async function SettingsPage({ searchParams }: PageProps) {
             </div>
             <p className="form-hint">O timer inteligente aceita uma faixa de 25 a 60 minutos entre publicações.</p>
             <label>
-              Ritmo inicial de publicação
+              Aquecimento dos novos perfis
               <select name="warmupProfile" defaultValue={settings.default_warmup_profile ?? "OFF"}>
-                <option value="OFF">Sem ritmo inicial</option>
+                <option value="OFF">Sem aquecimento</option>
                 {Object.entries(WARMUP_PROFILES).map(([value, profile]) => (
                   <option key={value} value={value}>{profile.label} · {profile.steps[profile.steps.length - 1][0]} dias</option>
                 ))}
               </select>
             </label>
-            <p className="form-hint">Aumenta de forma gradual o volume diário de publicações das novas conexões, respeitando os limites da API. Vale para os perfis conectados daqui em diante; os já conectados mantêm o ritmo que têm.</p>
+            <p className="form-hint">Vale para os perfis conectados daqui em diante. Os já conectados mantêm o aquecimento que têm; a etiqueta continua depois que o aquecimento termina.</p>
             <label>
               Meta de faturamento (R$) <span className="optional-label">opcional</span>
               <input name="revenueGoal" type="number" min="0" step="0.01" inputMode="decimal" placeholder="Ex: 10000" defaultValue={settings.revenue_goal_cents ? settings.revenue_goal_cents / 100 : ""} />
@@ -104,6 +108,34 @@ export default async function SettingsPage({ searchParams }: PageProps) {
         </Panel>
 
         <div className="settings-side-stack">
+          <Panel
+            title="Conferidor de destaques"
+            description={`Programa para o seu computador que confere se as contas conectadas ainda têm destaque. ${
+              !checker?.has_key ? "Ainda não baixado." : checker.online ? "Ligado agora." : "Desligado no momento."}`}
+          >
+            <div className="form-stack">
+              <p className="form-hint">
+                Ele usa o Google Chrome do computador, sem mostrar a janela, logado numa conta de Instagram só para isso (não use uma das contas do painel).
+                Na primeira vez, abre o Chrome para você entrar nessa conta. Depois, deixe a janela do programa aberta (pode minimizar)
+                e use &quot;Conferir destaques&quot; em Contas.
+              </p>
+              <p className="form-hint">
+                Windows: abra o arquivo baixado e, se o Windows avisar, escolha &quot;Executar assim mesmo&quot;.
+                Ubuntu: abra um terminal na pasta do arquivo e rode <code>bash conferidor-destaques.sh</code>.
+              </p>
+              <div className="inline-form">
+                <form method="post" action="/api/conferidor/download">
+                  <input type="hidden" name="sistema" value="windows" />
+                  <button className="button button-secondary" type="submit">Baixar para Windows</button>
+                </form>
+                <form method="post" action="/api/conferidor/download">
+                  <input type="hidden" name="sistema" value="ubuntu" />
+                  <button className="button button-secondary" type="submit">Baixar para Ubuntu</button>
+                </form>
+              </div>
+              {checker?.has_key ? <p className="form-hint">Baixar de novo gera uma chave nova: o arquivo baixado antes para de funcionar.</p> : null}
+            </div>
+          </Panel>
           <Panel title="Ambiente" description="Informações não sensíveis da instalação atual.">
             <DefinitionList items={[
               { label: "Provedor", value: provider },

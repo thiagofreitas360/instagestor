@@ -1,9 +1,9 @@
 import { AdminShell } from "@/components/admin-shell";
 import { getSqlClient } from "@/db/client";
-import { requireAdmin } from "@/server/auth";
+import { requireLoggedIn } from "@/server/auth";
 
 export default async function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const user = await requireAdmin();
+  const user = await requireLoggedIn();
   const [settings] = await getSqlClient()<Array<{ theme: "LIGHT" | "DARK" | "GTA" }>>`
     SELECT theme FROM settings WHERE organization_id = ${user.organizationId}
   `;
@@ -12,7 +12,11 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
       email={user.email}
       organizationName={user.organizationName}
       theme={settings?.theme ?? "LIGHT"}
-      isPlatformAdmin={user.isPlatformAdmin}
+      nav={{
+        isPlatformAdmin: user.isPlatformAdmin,
+        allowedTabs: user.allowedTabs,
+        canManageMembers: user.organizationRole !== "MEMBER",
+      }}
     >
       {children}
     </AdminShell>

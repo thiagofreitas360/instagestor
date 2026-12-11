@@ -13,7 +13,7 @@ function first(value?: string | string[]) {
 }
 
 export default async function GroupsPage({ searchParams }: PageProps) {
-  const user = await requireAdmin();
+  const user = await requireAdmin("grupos");
   const query = await searchParams;
   const sql = getSqlClient();
   const [groups, accounts, memberships] = await Promise.all([
