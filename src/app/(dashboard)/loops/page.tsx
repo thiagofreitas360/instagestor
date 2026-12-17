@@ -33,6 +33,7 @@ type LoopRow = {
   media_folder_id: string | null;
   media_folder_name: string | null;
   no_repeat: boolean;
+  rank_first_posts: boolean;
   default_caption: string;
   auto_comment_text: string;
   auto_comment_delay_minutes: number;
@@ -123,7 +124,7 @@ export default async function LoopsPage({ searchParams }: PageProps) {
         SELECT coalesce((SELECT default_timezone FROM settings WHERE organization_id = ${user.organizationId}), 'America/Sao_Paulo') AS default_timezone
       )
       SELECT loop.id, loop.name, loop.status, loop.media_type, loop.media_folder_id,
-        folder.name AS media_folder_name, loop.no_repeat, loop.default_caption,
+        folder.name AS media_folder_name, loop.no_repeat, loop.rank_first_posts, loop.default_caption,
         loop.auto_comment_text, loop.auto_comment_delay_minutes, loop.image_every_n,
         loop.min_interval_minutes, loop.max_interval_minutes, loop.first_post_delay_minutes, loop.daily_limit_per_account,
         loop.tiered_limits, loop.tier_follower_threshold, loop.tier1_daily_limit,
@@ -238,6 +239,10 @@ export default async function LoopsPage({ searchParams }: PageProps) {
               <label className="loop-check">
                 <input name="noRepeat" type="checkbox" defaultChecked={editing ? editing.no_repeat : mode === "limitados"} />
                 Limitado (não repetir mídias)
+              </label>
+              <label className="loop-check">
+                <input name="rankFirstPosts" type="checkbox" defaultChecked={editing ? editing.rank_first_posts : true} />
+                Ranquear 10 primeiros posts (desligue p/ sorteio)
               </label>
             </div>
             <div className="loop-grid-three">

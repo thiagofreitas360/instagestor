@@ -661,6 +661,7 @@ async function loopInputFromForm(formData: FormData, user: { id: string; organiz
     mediaFolderId: id.parse(formData.get("mediaFolderId")),
     imageEveryN: values.imageEveryN,
     noRepeat: formData.get("noRepeat") === "on",
+    rankFirstPosts: formData.get("rankFirstPosts") === "on",
     accountIds,
     mediaIds: formData.getAll("mediaIds").map(String).map((value) => id.parse(value)),
   };

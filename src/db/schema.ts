@@ -318,6 +318,8 @@ export const loops = pgTable(
     mediaType: automatedMediaType("media_type").notNull().default("REELS"),
     imageEveryN: integer("image_every_n").notNull().default(0),
     noRepeat: boolean("no_repeat").notNull().default(false),
+    // Ligado: os 10 primeiros posts da conta seguem o ranking de 24h. Desligado: sorteio (comportamento pré-04/12/2026).
+    rankFirstPosts: boolean("rank_first_posts").notNull().default(true),
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),

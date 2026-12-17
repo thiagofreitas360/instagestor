@@ -330,6 +330,36 @@ describe("loops", () => {
     expect(scheduled.direct_media_asset_id).not.toBe(top.id);
   });
 
+  it("com rankFirstPosts=false volta ao sorteio e não força o top de 24h", async () => {
+    const sql = getSqlClient();
+    const actorUserId = await createUser("unranked-loop@example.test");
+    const [account, other] = await createAccounts(2, "unranked_loop");
+    const media = await createMedia("VIDEO", 5);
+    const [top] = media;
+
+    // "other" postou "top" HOJE (conta como usada por outras contas hoje) e a foto de 24h foi ótima.
+    const [campaign] = await sql<Array<{ id: string }>>`
+      INSERT INTO campaigns (organization_id, name, publication_type, status, delay_mode, delay_fixed_seconds, target_order, created_by)
+      VALUES (${TEST_ORGANIZATION_ID}, 'antiga-sorteio', 'REEL', 'COMPLETED', 'FIXED', 0, 'SELECTED', ${actorUserId}) RETURNING id
+    `;
+    const [oldJob] = await sql<Array<{ id: string }>>`
+      INSERT INTO publication_jobs (organization_id, campaign_id, direct_media_asset_id, instagram_account_id, scheduled_at, status, meta_media_id, published_at)
+      VALUES (${TEST_ORGANIZATION_ID}, ${campaign.id}, ${top.id}, ${other.id}, now(), 'PUBLISHED', 'unranked_top', now())
+      RETURNING id
+    `;
+    await sql`
+      INSERT INTO account_media (id, organization_id, instagram_account_id, media_type, product_type, posted_at, views_24h, reach_24h, published_job_id)
+      VALUES ('unranked_top', ${TEST_ORGANIZATION_ID}, ${other.id}, 'VIDEO', 'REELS', now(), 1000, 400, ${oldJob.id})
+    `;
+
+    // Ranking ligado escolheria "top" (maior nota). Desligado, o sorteio evita "top" por já ter sido usado hoje.
+    const created = await createLoop({ ...loopInput({ actorUserId, name: "Loop sorteio", accountIds: [account.id], media }), rankFirstPosts: false });
+    const [first] = await sql<Array<{ direct_media_asset_id: string }>>`
+      SELECT direct_media_asset_id FROM publication_jobs WHERE loop_id = ${created.loopId}
+    `;
+    expect(first.direct_media_asset_id).not.toBe(top.id);
+  });
+
   it("does not rank videos the account already published, even outside this loop", async () => {
     const sql = getSqlClient();
     const actorUserId = await createUser("reposted-loop@example.test");

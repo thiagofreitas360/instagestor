@@ -28,6 +28,7 @@ export type LoopInput = {
   mediaFolderId: string;
   imageEveryN: number;
   noRepeat: boolean;
+  rankFirstPosts?: boolean;
   accountIds: string[];
   mediaIds: string[];
 };
@@ -559,6 +560,7 @@ export async function scheduleNextLoopJob(input: {
       media_type: AutomatedMediaType;
       image_every_n: number;
       no_repeat: boolean;
+      rank_first_posts: boolean;
       auto_comment_text: string;
       auto_comment_delay_minutes: number;
       used_media_ids: string[];
@@ -568,7 +570,7 @@ export async function scheduleNextLoopJob(input: {
       joined_at: Date;
       first_post_delay_minutes: number | null;
     }>>`
-      SELECT loop.campaign_id, loop.status, loop.media_type, loop.image_every_n, loop.no_repeat,
+      SELECT loop.campaign_id, loop.status, loop.media_type, loop.image_every_n, loop.no_repeat, loop.rank_first_posts,
         loop.min_interval_minutes, loop.max_interval_minutes, loop.first_post_delay_minutes, loop.daily_limit_per_account,
         loop.auto_comment_text, loop.auto_comment_delay_minutes, loop.tiered_limits,
         loop.tier_follower_threshold, loop.tier1_daily_limit, loop.tier1_min_interval_minutes,
@@ -618,7 +620,7 @@ export async function scheduleNextLoopJob(input: {
         AND instagram_account_id = ${input.accountId} AND status = 'PUBLISHED'
     `;
     // ponytail: varre os posts com foto de 24h da organização a cada agendamento na fase; índice parcial em account_media se ficar lento.
-    const scores = published < RANKED_FIRST_POSTS && media.length ? await sql<Array<{ media_asset_id: string; score: number }>>`
+    const scores = state.rank_first_posts && published < RANKED_FIRST_POSTS && media.length ? await sql<Array<{ media_asset_id: string; score: number }>>`
       SELECT job.direct_media_asset_id AS media_asset_id,
         avg(coalesce(m.views_24h, 0) + coalesce(m.reach_24h, 0))::float8 AS score
       FROM account_media m
@@ -826,14 +828,14 @@ export async function createLoop(input: LoopInput) {
         organization_id, campaign_id, media_folder_id, name, default_caption, auto_comment_text, auto_comment_delay_minutes,
         min_interval_minutes, max_interval_minutes, first_post_delay_minutes, daily_limit_per_account, tiered_limits,
         tier_follower_threshold, tier1_daily_limit, tier1_min_interval_minutes, tier1_max_interval_minutes,
-        media_type, image_every_n, no_repeat, created_by
+        media_type, image_every_n, no_repeat, rank_first_posts, created_by
       ) VALUES (
         ${input.organizationId}, ${campaign.id}, ${input.mediaFolderId}, ${normalized.name}, ${normalized.defaultCaption},
         ${normalized.autoCommentText}, ${input.autoCommentDelayMinutes},
         ${input.minIntervalMinutes}, ${input.maxIntervalMinutes}, ${input.firstPostDelayMinutes ?? null}, ${input.dailyLimitPerAccount},
         ${input.tieredLimits}, ${input.tierFollowerThreshold}, ${input.tier1DailyLimit},
         ${input.tier1MinIntervalMinutes}, ${input.tier1MaxIntervalMinutes},
-        ${input.mediaType}, ${normalized.imageEveryN}, ${input.noRepeat}, ${input.actorUserId}
+        ${input.mediaType}, ${normalized.imageEveryN}, ${input.noRepeat}, ${input.rankFirstPosts ?? true}, ${input.actorUserId}
       ) RETURNING id
     `;
     await sql`INSERT INTO loop_accounts ${sql(accountIds.map((accountId) => ({
@@ -953,7 +955,7 @@ export async function updateLoop(loopId: string, input: LoopInput) {
         tier_follower_threshold = ${input.tierFollowerThreshold}, tier1_daily_limit = ${input.tier1DailyLimit},
         tier1_min_interval_minutes = ${input.tier1MinIntervalMinutes}, tier1_max_interval_minutes = ${input.tier1MaxIntervalMinutes},
         media_type = ${input.mediaType},
-        image_every_n = ${imageEveryN}, no_repeat = ${input.noRepeat}, updated_at = now()
+        image_every_n = ${imageEveryN}, no_repeat = ${input.noRepeat}, rank_first_posts = ${input.rankFirstPosts ?? true}, updated_at = now()
       WHERE organization_id = ${input.organizationId} AND id = ${loopId}
     `;
     await sql`

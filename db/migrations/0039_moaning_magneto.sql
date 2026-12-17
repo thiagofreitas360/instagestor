@@ -1,0 +1,1 @@
+ALTER TABLE "loops" ADD COLUMN "rank_first_posts" boolean DEFAULT true NOT NULL;
