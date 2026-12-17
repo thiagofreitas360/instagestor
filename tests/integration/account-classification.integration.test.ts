@@ -21,7 +21,7 @@ async function fixture(count = 2, profile: WarmupProfile | null = null) {
     VALUES (${org}, 'reel.mp4', 'LOCAL', 'test/reel.mp4', 'video/mp4', 'VIDEO', 1000, ${"a".repeat(64)}, ${folder.id}, 'READY') RETURNING id
   `;
   const input: LoopInput = { organizationId: org, actorUserId: actor, name: "Classificação",
-    minIntervalMinutes: 60, maxIntervalMinutes: 60, dailyLimitPerAccount: 24,
+    minIntervalMinutes: 60, maxIntervalMinutes: 60, firstPostDelayMinutes: null, dailyLimitPerAccount: 24,
     tieredLimits: false, tierFollowerThreshold: 10000, tier1DailyLimit: 10,
     tier1MinIntervalMinutes: 90, tier1MaxIntervalMinutes: 90, autoCommentDelayMinutes: 5,
     mediaType: "REELS", mediaFolderId: folder.id, imageEveryN: 1, noRepeat: false,
@@ -242,6 +242,21 @@ describe("automatic warmup", () => {
     expect((await pending(accounts[0].id)).scheduled_at.getTime()).toBe(initial.scheduled_at.getTime() - 20 * 60000);
     const publishedAt = await publish(created.loopId, accounts[0].id, 0);
     expect((await pending(accounts[0].id)).scheduled_at.getTime() - publishedAt.getTime()).toBe(12 * 3_600_000);
+  });
+
+  it("uses the loop's fixed first-post delay for a joining account, then falls back to the normal interval", async () => {
+    const { actor, accounts, loopId, input } = await fixture(1);
+    const sql = getSqlClient();
+    await setLoopStatus(loopId, "PAUSED", actor, org);
+    await sql`DELETE FROM loop_accounts WHERE loop_id = ${loopId}`;
+    const created = await createLoop({ ...input, name: "Delay fixo",
+      minIntervalMinutes: 30, maxIntervalMinutes: 30, firstPostDelayMinutes: 90 });
+    const [membership] = await sql`SELECT created_at FROM loop_accounts WHERE loop_id = ${created.loopId}`;
+    const initial = await pending(accounts[0].id);
+    expect(initial.scheduled_at.getTime() - new Date(membership.created_at).getTime()).toBe(90 * 60000);
+    // Após o 1º post a conta volta ao intervalo do loop (30 min), não ao delay inicial.
+    const publishedAt = await publish(created.loopId, accounts[0].id, 0);
+    expect((await pending(accounts[0].id)).scheduled_at.getTime() - publishedAt.getTime()).toBe(30 * 60000);
   });
 
   it("advances an already queued job to the next stage and releases it to normal pacing after completion", async () => {

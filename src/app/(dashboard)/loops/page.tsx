@@ -39,6 +39,7 @@ type LoopRow = {
   image_every_n: number;
   min_interval_minutes: number;
   max_interval_minutes: number;
+  first_post_delay_minutes: number | null;
   daily_limit_per_account: number;
   tiered_limits: boolean;
   tier_follower_threshold: number;
@@ -124,7 +125,7 @@ export default async function LoopsPage({ searchParams }: PageProps) {
       SELECT loop.id, loop.name, loop.status, loop.media_type, loop.media_folder_id,
         folder.name AS media_folder_name, loop.no_repeat, loop.default_caption,
         loop.auto_comment_text, loop.auto_comment_delay_minutes, loop.image_every_n,
-        loop.min_interval_minutes, loop.max_interval_minutes, loop.daily_limit_per_account,
+        loop.min_interval_minutes, loop.max_interval_minutes, loop.first_post_delay_minutes, loop.daily_limit_per_account,
         loop.tiered_limits, loop.tier_follower_threshold, loop.tier1_daily_limit,
         loop.tier1_min_interval_minutes, loop.tier1_max_interval_minutes,
         (SELECT count(*)::int FROM loop_media selected_media
@@ -242,10 +243,11 @@ export default async function LoopsPage({ searchParams }: PageProps) {
             <div className="loop-grid-three">
               <label>Intervalo mín (min)<input name="minIntervalMinutes" type="number" min={1} max={1440} defaultValue={editing?.min_interval_minutes ?? 50} required /></label>
               <label>Intervalo máx (min)<input name="maxIntervalMinutes" type="number" min={1} max={1440} defaultValue={editing?.max_interval_minutes ?? 60} required /></label>
+              <label>1º post após (min)<input name="firstPostDelayMinutes" type="number" min={0} max={1440} placeholder="automático" defaultValue={editing?.first_post_delay_minutes ?? undefined} /></label>
               <label>Limite diário/conta<input name="dailyLimitPerAccount" type="number" min={1} max={200} defaultValue={editing?.daily_limit_per_account ?? 24} required /></label>
               <label className="loop-only-mixed">1 imagem a cada N vídeos<input name="imageEveryN" type="number" min={1} max={100} defaultValue={editing?.image_every_n || 3} required /></label>
             </div>
-            <p className="form-hint">Ao entrar no loop, cada conta espera o intervalo configurado antes da primeira postagem. Depois, o perfil de aquecimento pode aumentar a espera e reduzir o limite diário.</p>
+            <p className="form-hint">Ao entrar no loop, cada conta espera até o 1º post: o valor fixo de "1º post após" (ex.: 60 = 1 h), ou — em branco — um intervalo aleatório entre o mín e o máx. Depois disso cada conta segue o intervalo do loop, e o perfil de aquecimento ainda pode aumentar a espera e reduzir o limite diário.</p>
             <div className="loop-box loop-tiers">
               <label className="loop-check">
                 <input name="tieredLimits" type="checkbox" defaultChecked={editing?.tiered_limits ?? false} />
@@ -310,6 +312,7 @@ export default async function LoopsPage({ searchParams }: PageProps) {
                   </div>
                   <div className="loop-card-meta">
                     <span>{loop.min_interval_minutes}–{loop.max_interval_minutes} min entre posts</span>
+                    {loop.first_post_delay_minutes !== null ? <span>1º post após {loop.first_post_delay_minutes} min</span> : null}
                     <span>limite {loop.daily_limit_per_account}/dia/conta</span>
                     <span>{loop.media_folder_name ? `pasta ${loop.media_folder_name}` : "pasta não definida"}</span>
                     <span>{loop.media_count} {POOL_NOUN[loop.media_type]} no pool</span>

@@ -1,0 +1,2 @@
+ALTER TABLE "loops" ADD COLUMN "first_post_delay_minutes" integer;--> statement-breakpoint
+ALTER TABLE "loops" ADD CONSTRAINT "loops_first_post_delay_valid" CHECK ("loops"."first_post_delay_minutes" IS NULL OR "loops"."first_post_delay_minutes" BETWEEN 0 AND 1440);

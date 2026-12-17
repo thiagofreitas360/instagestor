@@ -17,6 +17,7 @@ export type LoopInput = {
   autoCommentDelayMinutes: number;
   minIntervalMinutes: number;
   maxIntervalMinutes: number;
+  firstPostDelayMinutes?: number | null;
   dailyLimitPerAccount: number;
   tieredLimits: boolean;
   tierFollowerThreshold: number;
@@ -76,6 +77,10 @@ function validateLoopInput(input: LoopInput) {
   }
   if (!Number.isInteger(input.maxIntervalMinutes) || input.maxIntervalMinutes < input.minIntervalMinutes || input.maxIntervalMinutes > 1440) {
     throw new Error("O intervalo máximo deve ser maior ou igual ao mínimo e ter até 1.440 minutos");
+  }
+  if (input.firstPostDelayMinutes != null
+    && (!Number.isInteger(input.firstPostDelayMinutes) || input.firstPostDelayMinutes < 0 || input.firstPostDelayMinutes > 1440)) {
+    throw new Error("A espera do primeiro post deve ficar entre 0 e 1.440 minutos");
   }
   if (!Number.isInteger(input.dailyLimitPerAccount) || input.dailyLimitPerAccount < 1 || input.dailyLimitPerAccount > 200) {
     throw new Error("O limite diário deve ficar entre 1 e 200");
@@ -376,6 +381,7 @@ async function loopScheduleAt(sql: TransactionSql, input: {
   limits: ReturnType<typeof effectiveLoopLimits>;
   baseLimits: ReturnType<typeof effectiveLoopLimits>;
   joinedAt: Date | string;
+  firstPostDelayMinutes: number | null;
   timezone: string;
   completedAt?: Date;
   reschedule?: boolean;
@@ -396,8 +402,10 @@ async function loopScheduleAt(sql: TransactionSql, input: {
   const completedAt = input.completedAt ?? history?.last_published_at;
   let firstAt = now;
   if (!history?.has_loop_publication) {
-    const candidate = new Date(new Date(input.joinedAt).getTime()
-      + randomMinutes(input.baseLimits.minIntervalMinutes, input.baseLimits.maxIntervalMinutes) * 60_000);
+    // Delay fixo configurado no loop manda no 1º post; sem ele, cai no intervalo aleatório desde a entrada.
+    const delayMinutes = input.firstPostDelayMinutes
+      ?? randomMinutes(input.baseLimits.minIntervalMinutes, input.baseLimits.maxIntervalMinutes);
+    const candidate = new Date(new Date(input.joinedAt).getTime() + delayMinutes * 60_000);
     const [membership] = await sql<Array<{ first_post_at: Date | string }>>`
       UPDATE loop_accounts SET first_post_at = coalesce(first_post_at, ${candidate.toISOString()})
       WHERE organization_id = ${input.organizationId} AND loop_id = ${input.loopId} AND instagram_account_id = ${input.accountId}
@@ -421,12 +429,13 @@ export async function reschedulePendingLoopJobs(sql: TransactionSql, organizatio
   const jobs = await sql<Array<LoopAccountLimitsRow & {
     id: string; loop_id: string; instagram_account_id: string; status: string;
     scheduled_at: Date; next_attempt_at: Date | null; joined_at: Date; warmup_daily_limit: number | null; last_error_code: string | null;
+    first_post_delay_minutes: number | null;
   }>>`
     SELECT job.id, job.loop_id, job.instagram_account_id, job.status, job.scheduled_at, job.next_attempt_at,
       account.is_new_account, account.warmup_profile, account.created_at AS account_created_at,
       selected.created_at AS joined_at, job.warmup_daily_limit, job.last_error_code, metrics.followers_count,
       loop.tiered_limits, loop.tier_follower_threshold, loop.daily_limit_per_account,
-      loop.min_interval_minutes, loop.max_interval_minutes, loop.tier1_daily_limit,
+      loop.min_interval_minutes, loop.max_interval_minutes, loop.first_post_delay_minutes, loop.tier1_daily_limit,
       loop.tier1_min_interval_minutes, loop.tier1_max_interval_minutes
     FROM publication_jobs job
     JOIN loop_accounts selected ON selected.organization_id = job.organization_id
@@ -459,6 +468,7 @@ export async function reschedulePendingLoopJobs(sql: TransactionSql, organizatio
       organizationId, loopId: job.loop_id, accountId: job.instagram_account_id,
       limits: loopAccountLimits(job), timezone, reschedule: true,
       baseLimits: loopAccountLimits(job, false), joinedAt: job.joined_at,
+      firstPostDelayMinutes: job.first_post_delay_minutes,
     });
     const warmupAt = await accountWarmupAllowedAt(sql, { organizationId, accountId: job.instagram_account_id,
       profile: job.warmup_profile, connectedAt: job.account_created_at, normalLimit: loopAccountLimits(job).dailyLimit });
@@ -556,9 +566,10 @@ export async function scheduleNextLoopJob(input: {
       finished: boolean;
       account_status: string;
       joined_at: Date;
+      first_post_delay_minutes: number | null;
     }>>`
       SELECT loop.campaign_id, loop.status, loop.media_type, loop.image_every_n, loop.no_repeat,
-        loop.min_interval_minutes, loop.max_interval_minutes, loop.daily_limit_per_account,
+        loop.min_interval_minutes, loop.max_interval_minutes, loop.first_post_delay_minutes, loop.daily_limit_per_account,
         loop.auto_comment_text, loop.auto_comment_delay_minutes, loop.tiered_limits,
         loop.tier_follower_threshold, loop.tier1_daily_limit, loop.tier1_min_interval_minutes,
         loop.tier1_max_interval_minutes, metrics.followers_count,
@@ -628,7 +639,7 @@ export async function scheduleNextLoopJob(input: {
     `;
     const timezone = preferences?.default_timezone ?? "America/Sao_Paulo";
     const loopAt = input.runAt ?? await loopScheduleAt(sql, { ...input, timezone, limits: loopAccountLimits(state),
-      baseLimits: loopAccountLimits(state, false), joinedAt: state.joined_at });
+      baseLimits: loopAccountLimits(state, false), joinedAt: state.joined_at, firstPostDelayMinutes: state.first_post_delay_minutes });
     const warmupAt = await accountWarmupAllowedAt(sql, { organizationId: input.organizationId, accountId: input.accountId,
       profile: state.warmup_profile, connectedAt: state.account_created_at, normalLimit: loopAccountLimits(state).dailyLimit });
     const scheduledAt = input.runAt ?? new Date(Math.max(loopAt.getTime(), warmupAt.getTime()));
@@ -693,7 +704,7 @@ export async function scheduleNextLoopJob(input: {
   });
 }
 
-// Cada conta aguarda o intervalo do loop desde sua inclusão, inclusive na primeira postagem.
+// Cada conta aguarda, desde sua inclusão, a espera fixa do 1º post (se configurada) ou o intervalo do loop.
 async function scheduleLoopAccounts(organizationId: string, loopId: string, accountIds: string[]) {
   let scheduledCount = 0;
   const failedAccountIds: string[] = [];
@@ -813,13 +824,13 @@ export async function createLoop(input: LoopInput) {
     const [loop] = await sql<Array<{ id: string }>>`
       INSERT INTO loops (
         organization_id, campaign_id, media_folder_id, name, default_caption, auto_comment_text, auto_comment_delay_minutes,
-        min_interval_minutes, max_interval_minutes, daily_limit_per_account, tiered_limits,
+        min_interval_minutes, max_interval_minutes, first_post_delay_minutes, daily_limit_per_account, tiered_limits,
         tier_follower_threshold, tier1_daily_limit, tier1_min_interval_minutes, tier1_max_interval_minutes,
         media_type, image_every_n, no_repeat, created_by
       ) VALUES (
         ${input.organizationId}, ${campaign.id}, ${input.mediaFolderId}, ${normalized.name}, ${normalized.defaultCaption},
         ${normalized.autoCommentText}, ${input.autoCommentDelayMinutes},
-        ${input.minIntervalMinutes}, ${input.maxIntervalMinutes}, ${input.dailyLimitPerAccount},
+        ${input.minIntervalMinutes}, ${input.maxIntervalMinutes}, ${input.firstPostDelayMinutes ?? null}, ${input.dailyLimitPerAccount},
         ${input.tieredLimits}, ${input.tierFollowerThreshold}, ${input.tier1DailyLimit},
         ${input.tier1MinIntervalMinutes}, ${input.tier1MaxIntervalMinutes},
         ${input.mediaType}, ${normalized.imageEveryN}, ${input.noRepeat}, ${input.actorUserId}
@@ -937,6 +948,7 @@ export async function updateLoop(loopId: string, input: LoopInput) {
       UPDATE loops SET name = ${input.name.trim()}, media_folder_id = ${input.mediaFolderId}, default_caption = ${normalizedCaption},
         auto_comment_text = ${normalizedComment}, auto_comment_delay_minutes = ${input.autoCommentDelayMinutes},
         min_interval_minutes = ${input.minIntervalMinutes}, max_interval_minutes = ${input.maxIntervalMinutes},
+        first_post_delay_minutes = ${input.firstPostDelayMinutes ?? null},
         daily_limit_per_account = ${input.dailyLimitPerAccount}, tiered_limits = ${input.tieredLimits},
         tier_follower_threshold = ${input.tierFollowerThreshold}, tier1_daily_limit = ${input.tier1DailyLimit},
         tier1_min_interval_minutes = ${input.tier1MinIntervalMinutes}, tier1_max_interval_minutes = ${input.tier1MaxIntervalMinutes},

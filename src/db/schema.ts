@@ -307,6 +307,8 @@ export const loops = pgTable(
     autoCommentDelayMinutes: integer("auto_comment_delay_minutes").notNull().default(5),
     minIntervalMinutes: integer("min_interval_minutes").notNull().default(20),
     maxIntervalMinutes: integer("max_interval_minutes").notNull().default(40),
+    // Espera fixa (min) até o 1º post de cada conta que entra no loop; NULL = usa o intervalo aleatório min/max.
+    firstPostDelayMinutes: integer("first_post_delay_minutes"),
     dailyLimitPerAccount: integer("daily_limit_per_account").notNull().default(40),
     tieredLimits: boolean("tiered_limits").notNull().default(false),
     tierFollowerThreshold: integer("tier_follower_threshold").notNull().default(10000),
@@ -341,6 +343,7 @@ export const loops = pgTable(
       sql`${table.minIntervalMinutes} BETWEEN 1 AND 1440 AND ${table.maxIntervalMinutes} BETWEEN ${table.minIntervalMinutes} AND 1440 AND ${table.dailyLimitPerAccount} BETWEEN 1 AND 200`,
     ),
     check("loops_auto_comment_delay_valid", sql`${table.autoCommentDelayMinutes} BETWEEN 0 AND 10080`),
+    check("loops_first_post_delay_valid", sql`${table.firstPostDelayMinutes} IS NULL OR ${table.firstPostDelayMinutes} BETWEEN 0 AND 1440`),
     check(
       "loops_tier_limits_valid",
       sql`${table.tierFollowerThreshold} BETWEEN 0 AND 100000000 AND ${table.tier1DailyLimit} BETWEEN 1 AND 200 AND ${table.tier1MinIntervalMinutes} BETWEEN 1 AND 1440 AND ${table.tier1MaxIntervalMinutes} BETWEEN ${table.tier1MinIntervalMinutes} AND 1440`,

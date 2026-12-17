@@ -47,6 +47,7 @@ function loopInput(input: {
     name: input.name,
     minIntervalMinutes: 25,
     maxIntervalMinutes: 60,
+    firstPostDelayMinutes: null,
     dailyLimitPerAccount: 10,
     autoCommentDelayMinutes: 5,
     tieredLimits: false,
