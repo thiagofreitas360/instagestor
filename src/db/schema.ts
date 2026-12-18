@@ -934,6 +934,18 @@ export const settings = pgTable(
   ],
 );
 
+// Integração orbihBot por organização (1 por org): token read-only cifrado + status do último teste de conexão.
+export const orbihbotIntegrations = pgTable("orbihbot_integrations", {
+  organizationId: uuid("organization_id")
+    .primaryKey()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  encryptedToken: text("encrypted_token").notNull(),
+  baseUrl: text("base_url").notNull().default("https://orbihbot.com"),
+  status: text("status"), // ok | unauthorized | error (resultado do último teste/busca)
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  ...timestamps,
+});
+
 // Webhook de vendas por organização: o bot/gateway faz POST em /api/webhooks/sales/<token>.
 // token_hash para lookup O(1) no recebimento; encrypted_token para remontar a URL na UI (botão "Copiar Webhook").
 export const salesWebhooks = pgTable("sales_webhooks", {

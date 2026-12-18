@@ -11,6 +11,9 @@ import {
 import { requireAdmin } from "@/server/auth";
 import { InstagramConnectButton } from "@/components/instagram-connect-button";
 import { listMetaApps } from "@/server/meta-apps";
+import { fetchPerfilMetrics, indexByPerfil, normalizePerfil } from "@/lib/orbihbot";
+
+const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 type Query = Record<string, string | string[] | undefined>;
 type PageProps = { searchParams: Promise<Query> };
@@ -150,7 +153,20 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
       search ? `Busca: ${search}` : ""].filter(Boolean).join(" · ") || "Todas as contas";
 
   const period = resolvePeriod(periodDays, setting.default_timezone, new Date(), periodDaysAgo);
-  const data = await loadAnalytics({ organizationId: user.organizationId, accountIds, period, mediaType, rankingOrder, mediaOrder });
+  const [data, orbih] = await Promise.all([
+    loadAnalytics({ organizationId: user.organizationId, accountIds, period, mediaType, rankingOrder, mediaOrder }),
+    fetchPerfilMetrics(user.organizationId, { de: period.from, ate: period.to }),
+  ]);
+  const orbihByPerfil = orbih.state === "ok" ? indexByPerfil(orbih.metrics) : null;
+  const orbihAccounts = accountIds ? accounts.filter((account) => accountIds.includes(account.id)) : accounts;
+  const orbihRows = orbihByPerfil
+    ? orbihAccounts
+        .map((account) => ({ account, metric: orbihByPerfil.get(normalizePerfil(account.username)) ?? null }))
+        .sort((a, b) =>
+          (b.metric?.faturamentoCentavos ?? 0) - (a.metric?.faturamentoCentavos ?? 0)
+          || (b.metric?.vendas ?? 0) - (a.metric?.vendas ?? 0)
+          || a.account.username.localeCompare(b.account.username))
+    : [];
   const ago = minutesAgo(data.syncedAt);
   const stale = ago !== null && ago > 180;
   const nothingToShow = !data.ranking.length && !data.missingScope.length;
@@ -227,6 +243,53 @@ export default async function AnalyticsPage({ searchParams }: PageProps) {
         <button className="button button-primary" type="submit">Aplicar</button>
       </form>
       {selectedLoop ? <p className="muted">Desempenho geral das contas vinculadas atualmente a este loop, incluindo publicações manuais.</p> : null}
+
+      <Panel
+        title="Vendas por perfil (orbihBot)"
+        description={orbih.state === "ok" ? "Atribuição last-touch do orbihBot para o período selecionado." : undefined}
+      >
+        {orbih.state === "unconfigured" ? (
+          <EmptyState
+            title="Integração orbihBot não configurada"
+            description="Configure o token read-only da conta orbihBot para ver as vendas atribuídas a cada perfil."
+            action={user.organizationRole !== "MEMBER" ? <Link className="button button-secondary" href="/configuracoes">Configurar orbihBot</Link> : undefined}
+          />
+        ) : orbih.state === "unauthorized" ? (
+          <p className="panel-placeholder">
+            Token orbihBot não autorizado (401).{" "}
+            {user.organizationRole !== "MEMBER" ? <Link className="text-link" href="/configuracoes">Revisar o token em Configurações</Link> : "Avise o administrador da conta."}
+          </p>
+        ) : orbih.state === "error" ? (
+          <p className="panel-placeholder">Não foi possível consultar o orbihBot agora. Os números voltam assim que a API responder.</p>
+        ) : orbihRows.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Conta</th>
+                  <th scope="col">Vendas</th>
+                  <th scope="col">Faturamento</th>
+                  <th scope="col">Leads</th>
+                  <th scope="col">Cliques</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orbihRows.map(({ account, metric }) => (
+                  <tr key={account.id}>
+                    <td data-label="Conta">@{account.username}</td>
+                    <td data-label="Vendas">{formatNumber(metric?.vendas ?? 0)}</td>
+                    <td data-label="Faturamento">{money.format((metric?.faturamentoCentavos ?? 0) / 100)}</td>
+                    <td data-label="Leads">{formatNumber(metric?.leads ?? 0)}</td>
+                    <td data-label="Cliques">{formatNumber(metric?.cliques ?? 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="panel-placeholder">Nenhuma conta para os filtros atuais.</p>
+        )}
+      </Panel>
 
       {data.missingScope.length ? (
         <Panel title={`${data.missingScope.length} conta(s) precisam reconectar para habilitar análises`} description="A permissão de insights só é concedida em uma nova conexão via Meta.">

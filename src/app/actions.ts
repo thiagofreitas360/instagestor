@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getSqlClient } from "@/db/client";
-import { authenticate, clearSession, clientAddressFromHeaders, requireAdmin, setSession } from "@/server/auth";
+import { authenticate, clearSession, clientAddressFromHeaders, requireAdmin, requireOrgManager, setSession } from "@/server/auth";
+import { deleteOrbihIntegration, saveOrbihToken, testOrbihConnection } from "@/lib/orbihbot";
 import { banAccount, createFakeAccounts, disconnectAccount, hideDisconnectedAccounts, requestInsightsRefresh, setAccountsConnectionMode, setAccountsNewStatus, unbanAccount, verifyAccount, verifyConnectedAccounts } from "@/server/accounts";
 import { createCampaign, createGroup, deleteGroup, replaceGroupMembers, resolveTargetIds, setAccountGroup, updateGroup } from "@/server/campaigns";
 import { deleteMetaApp, saveMetaApp } from "@/server/meta-apps";
@@ -854,4 +855,40 @@ export async function saveSettingsAction(formData: FormData) {
     if (error && typeof error === "object" && "digest" in error) throw error;
     back("/configuracoes", error);
   }
+}
+
+// Integração orbihBot: só dono/admin configuram (requireOrgManager); o token fica cifrado e nunca volta à tela.
+export async function saveOrbihTokenAction(formData: FormData) {
+  const user = await requireOrgManager();
+  const parsed = z.string({ error: "Cole o token da orbihBot" }).trim().min(1, "Cole o token da orbihBot").safeParse(formData.get("token"));
+  if (!parsed.success) back("/configuracoes", new Error(parsed.error.issues[0]?.message ?? "Token inválido"));
+  try {
+    await saveOrbihToken(user.organizationId, user.id, parsed.data);
+    revalidatePath("/configuracoes");
+  } catch (error) {
+    back("/configuracoes", error);
+  }
+  redirect(`/configuracoes?ok=${encodeURIComponent("Token orbihBot salvo")}`);
+}
+
+export async function testOrbihConnectionAction() {
+  const user = await requireOrgManager();
+  const result = await testOrbihConnection(user.organizationId);
+  revalidatePath("/configuracoes");
+  const message = result.state === "unconfigured" ? "Configure o token antes de testar."
+    : result.state === "ok" ? `Conexão OK — ${result.metrics.length} perfil(is) retornado(s).`
+    : result.state === "unauthorized" ? "Token não autorizado (401). Confira a chave no painel orbihBot."
+    : `Erro ao conectar: ${result.message}`;
+  redirect(`/configuracoes?${result.state === "ok" ? "ok" : "erro"}=${encodeURIComponent(message)}`);
+}
+
+export async function removeOrbihIntegrationAction() {
+  const user = await requireOrgManager();
+  try {
+    await deleteOrbihIntegration(user.organizationId, user.id);
+    revalidatePath("/configuracoes");
+  } catch (error) {
+    back("/configuracoes", error);
+  }
+  redirect(`/configuracoes?ok=${encodeURIComponent("Integração orbihBot removida")}`);
 }

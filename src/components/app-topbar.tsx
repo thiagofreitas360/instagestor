@@ -11,6 +11,8 @@ export function AppTopbar({ organizationName, email }: { organizationName: strin
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY) === "on";
+      // localStorage só existe no cliente: ler no useState inicial quebraria a hidratação (SSR renderiza false). Por isso ajusta pós-mount.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPrivacy(saved);
       document.body.toggleAttribute("data-privacy", saved);
     } catch {

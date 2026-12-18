@@ -252,7 +252,7 @@ export default async function LoopsPage({ searchParams }: PageProps) {
               <label>Limite diário/conta<input name="dailyLimitPerAccount" type="number" min={1} max={200} defaultValue={editing?.daily_limit_per_account ?? 24} required /></label>
               <label className="loop-only-mixed">1 imagem a cada N vídeos<input name="imageEveryN" type="number" min={1} max={100} defaultValue={editing?.image_every_n || 3} required /></label>
             </div>
-            <p className="form-hint">Ao entrar no loop, cada conta espera até o 1º post: o valor fixo de "1º post após" (ex.: 60 = 1 h), ou — em branco — um intervalo aleatório entre o mín e o máx. Depois disso cada conta segue o intervalo do loop, e o perfil de aquecimento ainda pode aumentar a espera e reduzir o limite diário.</p>
+            <p className="form-hint">Ao entrar no loop, cada conta espera até o 1º post: o valor fixo de &quot;1º post após&quot; (ex.: 60 = 1 h), ou — em branco — um intervalo aleatório entre o mín e o máx. Depois disso cada conta segue o intervalo do loop, e o perfil de aquecimento ainda pode aumentar a espera e reduzir o limite diário.</p>
             <div className="loop-box loop-tiers">
               <label className="loop-check">
                 <input name="tieredLimits" type="checkbox" defaultChecked={editing?.tiered_limits ?? false} />

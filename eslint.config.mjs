@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Bibliotecas de terceiros minificadas da extensão: não são nosso código para lintar.
+    "extension/libs/**",
   ]),
 ]);
 

@@ -1,9 +1,18 @@
-import { saveSettingsAction } from "@/app/actions";
+import { removeOrbihIntegrationAction, saveOrbihTokenAction, saveSettingsAction, testOrbihConnectionAction } from "@/app/actions";
 import { getSqlClient } from "@/db/client";
-import { DefinitionList, MessageBanner, PageHeader, Panel } from "@/components/ui";
+import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
+import { DefinitionList, formatDate, MessageBanner, PageHeader, Panel } from "@/components/ui";
 import { requireAdmin } from "@/server/auth";
 import { highlightCheckStatus } from "@/server/highlight-checker";
+import { getOrbihIntegration } from "@/lib/orbihbot";
 import { WARMUP_PROFILES, type WarmupProfile } from "@/lib/account-warmup";
+
+function orbihStatusLabel(status: string | null) {
+  return status === "ok" ? "Conectado"
+    : status === "unauthorized" ? "Token não autorizado"
+    : status === "error" ? "Erro na última tentativa"
+    : "Ainda não testado";
+}
 
 type Settings = {
   default_timezone: string;
@@ -21,9 +30,10 @@ function first(value?: string | string[]) { return Array.isArray(value) ? value[
 export default async function SettingsPage({ searchParams }: PageProps) {
   const user = await requireAdmin("configuracoes");
   const query = await searchParams;
-  const [[stored], checker] = await Promise.all([
+  const [[stored], checker, orbih] = await Promise.all([
     getSqlClient()<Settings[]>`SELECT * FROM settings WHERE organization_id = ${user.organizationId}`,
     highlightCheckStatus(user.organizationId),
+    getOrbihIntegration(user.organizationId),
   ]);
   const settings = stored ?? {
     default_timezone: "America/Sao_Paulo",
@@ -108,6 +118,42 @@ export default async function SettingsPage({ searchParams }: PageProps) {
         </Panel>
 
         <div className="settings-side-stack">
+          {user.organizationRole !== "MEMBER" ? (
+            <Panel
+              title="Integração orbihBot"
+              description="Mostra, por perfil do Instagram, as vendas atribuídas pelo orbihBot. Gere uma chave read-only no painel orbihBot em Integrações › Chaves de API."
+            >
+              <form className="form-stack" action={saveOrbihTokenAction}>
+                <label>
+                  Token orbihBot {orbih ? <span className="optional-label">já cadastrado — cole um novo para substituir</span> : null}
+                  <input name="token" type="password" autoComplete="off" placeholder={orbih ? "••••••••" : "Cole o token aqui"} required />
+                </label>
+                <button className="button button-primary" type="submit">{orbih ? "Substituir token" : "Salvar token"}</button>
+              </form>
+              {orbih ? (
+                <div className="form-stack">
+                  <DefinitionList items={[
+                    { label: "Status do último teste", value: orbihStatusLabel(orbih.status) },
+                    { label: "Testado em", value: formatDate(orbih.last_checked_at) },
+                    { label: "Endpoint", value: orbih.base_url },
+                  ]} />
+                  <div className="inline-form">
+                    <form action={testOrbihConnectionAction}>
+                      <button className="button button-secondary" type="submit">Testar conexão</button>
+                    </form>
+                    <form action={removeOrbihIntegrationAction}>
+                      <ConfirmSubmitButton
+                        className="button button-quiet-danger"
+                        message="Remover a integração orbihBot? As vendas por perfil deixam de aparecer até reconfigurar."
+                      >
+                        Remover
+                      </ConfirmSubmitButton>
+                    </form>
+                  </div>
+                </div>
+              ) : null}
+            </Panel>
+          ) : null}
           <Panel
             title="Conferidor de destaques"
             description={`Programa para o seu computador que confere se as contas conectadas ainda têm destaque. ${
