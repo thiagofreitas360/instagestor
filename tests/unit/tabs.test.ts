@@ -4,7 +4,7 @@ import { TABS, canAccess, firstAllowedHref, parseTabs } from "@/lib/tabs";
 describe("abas do painel", () => {
   it("lista as abas na ordem do menu", () => {
     expect(TABS.map((tab) => tab.key)).toEqual([
-      "dashboard", "contas", "meta-apps", "analises", "grupos", "midias",
+      "dashboard", "contas", "meta-apps", "analises", "vendas", "grupos", "midias",
       "downloader", "campanhas", "loops", "escalas", "fila", "configuracoes",
     ]);
   });

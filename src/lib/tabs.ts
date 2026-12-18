@@ -4,6 +4,7 @@ export const TABS = [
   { key: "contas", label: "Contas" },
   { key: "meta-apps", label: "Meta Apps" },
   { key: "analises", label: "Análises" },
+  { key: "vendas", label: "Vendas" },
   { key: "grupos", label: "Grupos" },
   { key: "midias", label: "Mídias" },
   { key: "downloader", label: "Downloader" },
